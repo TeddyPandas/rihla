@@ -1,6 +1,6 @@
 import { defaultCache } from '@serwist/next/worker';
 import type { PrecacheEntry, SerwistGlobalConfig } from 'serwist';
-import { Serwist } from 'serwist';
+import { ExpirationPlugin, NetworkFirst, Serwist } from 'serwist';
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -15,7 +15,20 @@ const serwist = new Serwist({
   skipWaiting: true,
   clientsClaim: true,
   navigationPreload: true,
-  runtimeCaching: defaultCache,
+  runtimeCaching: [
+    // Pages de l'application : conservées 30 jours (au lieu de 24 h) pour rester
+    // lisibles hors ligne pendant tout le voyage.
+    {
+      matcher: ({ url: { pathname }, sameOrigin }) =>
+        sameOrigin && !pathname.startsWith('/api/') && !pathname.startsWith('/_next/'),
+      handler: new NetworkFirst({
+        cacheName: 'app-pages',
+        networkTimeoutSeconds: 4,
+        plugins: [new ExpirationPlugin({ maxEntries: 120, maxAgeSeconds: 30 * 24 * 60 * 60 })],
+      }),
+    },
+    ...defaultCache,
+  ],
   fallbacks: {
     entries: [
       {

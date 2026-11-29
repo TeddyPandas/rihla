@@ -81,6 +81,24 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [isOnline, profile?.ziyaraId]);
 
+  // Dès la première visite avec du réseau, on charge les pages principales pour
+  // que le service worker les garde et qu'elles s'ouvrent ensuite hors ligne.
+  useEffect(() => {
+    if (!isOnline || !('serviceWorker' in navigator)) return;
+    let cancelled = false;
+    void navigator.serviceWorker.ready.then(async () => {
+      for (const path of ['/', '/pot', '/informations', '/historique', '/notifications', '/biographie', '/profil']) {
+        if (cancelled) return;
+        try {
+          await fetch(path, { credentials: 'include' });
+        } catch {}
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [isOnline]);
+
   const [menuOpen, setMenuOpen] = useState(false);
   useEffect(() => {
     setMenuOpen(false);
