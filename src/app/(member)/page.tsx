@@ -256,11 +256,11 @@ export default function MemberProgramPage() {
           <span className="text-sm font-semibold text-[var(--accent-gold-text)]">
             {isAr ? 'معلومات' : 'Informations'}
           </span>
-          <span className="flex items-center gap-2">
-            <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="var(--accent-primary)" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <span className="flex flex-col gap-1.5">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--accent-primary)" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
               <circle cx="12" cy="12" r="9" /><path d="M12 11v6" /><circle cx="12" cy="7.6" r=".6" fill="currentColor" />
             </svg>
-            <span className="text-base font-bold leading-tight">
+            <span className="text-[15px] font-bold leading-tight">
               {isAr ? 'البرنامج، الفنادق، غرفتي' : 'Programme, hôtels, ma chambre'}
             </span>
           </span>
