@@ -1,8 +1,10 @@
 'use client';
 
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { createClient } from '@/lib/supabase/client';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { offlineDb, type LocalZikrDef, type TimeSlot } from '@/lib/offline/db';
+import { offlineDb, type LocalGroupSummary, type LocalZikrDef, type TimeSlot } from '@/lib/offline/db';
 import {
   recordZikrEntryOfflineFirst,
   cancelZikrEntryOfflineFirst,
@@ -10,6 +12,17 @@ import {
 import { getFesTodayDate, getFesPrayerTimes } from '@/lib/prayer/fes-schedule';
 import { useAppShell } from '@/components/providers/app-shell-provider';
 import { CounterSheet } from '@/components/member/counter-sheet';
+
+interface CardView {
+  key: string;
+  zikr: LocalZikrDef;
+  slot: TimeSlot;
+  effectiveTarget: number;
+  donePersonal: number;
+  remaining: number;
+  pct: number;
+  groupSummary?: LocalGroupSummary;
+}
 
 const SLOT_ORDER: TimeSlot[] = [
   'morning',
@@ -33,19 +46,48 @@ export default function MemberProgramPage() {
   const groupSummary = useLiveQuery(() => offlineDb.groupSummary.toArray(), []) ?? [];
 
   const fesToday = useMemo(() => getFesTodayDate(), []);
-  const [selectedDate, setSelectedDate] = useState<string>(() => {
-    if (fesToday >= '2026-12-19' && fesToday <= '2026-12-27') return fesToday;
-    return '2026-12-19';
-  });
+  const startDate = profile?.startDate || '2026-12-19';
+  const endDate = profile?.endDate || '2026-12-27';
+  const [pickedDate, setPickedDate] = useState<string | null>(null);
+  const selectedDate =
+    pickedDate && pickedDate >= startDate && pickedDate <= endDate
+      ? pickedDate
+      : fesToday >= startDate && fesToday <= endDate
+      ? fesToday
+      : startDate;
 
-  const [activeZikr, setActiveZikr] = useState<LocalZikrDef | null>(null);
+  const [lastNotif, setLastNotif] = useState<{ fr: string; ar: string } | null>(null);
+  useEffect(() => {
+    try {
+      const c = localStorage.getItem('last_notif');
+      if (c) setLastNotif(JSON.parse(c));
+    } catch {}
+    if (!navigator.onLine || !profile?.ziyaraId) return;
+    void (async () => {
+      try {
+        const { data } = await createClient()
+          .from('user_notifications')
+          .select('title_fr, title_ar')
+          .eq('ziyara_id', profile.ziyaraId)
+          .order('created_at', { ascending: false })
+          .limit(1);
+        if (data && data[0]) {
+          const v = { fr: data[0].title_fr, ar: data[0].title_ar };
+          setLastNotif(v);
+          localStorage.setItem('last_notif', JSON.stringify(v));
+        }
+      } catch {}
+    })();
+  }, [profile?.ziyaraId]);
+
+  const [activeCard, setActiveCard] = useState<CardView | null>(null);
   const [submitting, setSubmitting] = useState(false);
 
   const prayerTimes = useMemo(() => getFesPrayerTimes(selectedDate), [selectedDate]);
 
   const stayDates = useMemo(() => {
-    const start = profile?.startDate || '2026-12-19';
-    const end = profile?.endDate || '2026-12-27';
+    const start = startDate;
+    const end = endDate;
     const list: string[] = [];
     const cur = new Date(`${start}T00:00:00Z`);
     const last = new Date(`${end}T00:00:00Z`);
@@ -54,9 +96,9 @@ export default function MemberProgramPage() {
       cur.setUTCDate(cur.getUTCDate() + 1);
     }
     return list;
-  }, [profile]);
+  }, [startDate, endDate]);
 
-  const zikrCards = useMemo(() => {
+  const baseCards = useMemo(() => {
     return zikrDefs.map((z) => {
       const matchingGoals = goals.filter(
         (g) => g.zikrId === z.id && (g.targetDate === selectedDate || g.targetDate === null)
@@ -82,6 +124,7 @@ export default function MemberProgramPage() {
       const gSum = groupSummary.find((s) => s.zikrId === z.id);
 
       return {
+        key: z.id,
         zikr: z,
         slot,
         effectiveTarget,
@@ -89,9 +132,42 @@ export default function MemberProgramPage() {
         remaining,
         pct,
         groupSummary: gSum,
-      };
+      } as CardView;
     });
   }, [zikrDefs, goals, entries, selectedDate, groupSummary]);
+
+  // Un zikr avec un plan « après chaque prière » est affiché en une carte par créneau :
+  // l'objectif du jour est découpé selon les quantités du plan, et le fait remplit les créneaux dans l'ordre.
+  const zikrCards = useMemo(() => {
+    const out: CardView[] = [];
+    for (const c of baseCards) {
+      const plan = c.zikr.slotPlan;
+      if (!plan || plan.length === 0 || c.effectiveTarget <= 0) {
+        out.push(c);
+        continue;
+      }
+      const sum = plan.reduce((a, p) => a + p.qty, 0) || 1;
+      let left = c.effectiveTarget;
+      let doneLeft = c.donePersonal;
+      plan.forEach((p, i) => {
+        const isLast = i === plan.length - 1;
+        const target = isLast ? left : Math.min(left, Math.floor((c.effectiveTarget * p.qty) / sum));
+        left -= target;
+        const done = isLast ? Math.max(0, doneLeft) : Math.min(target, doneLeft);
+        doneLeft -= done;
+        out.push({
+          ...c,
+          key: `${c.zikr.id}:${p.slot}`,
+          slot: p.slot,
+          effectiveTarget: target,
+          donePersonal: done,
+          remaining: Math.max(0, target - done),
+          pct: target > 0 ? Math.min(100, Math.round((done / target) * 100)) : 100,
+        });
+      });
+    }
+    return out;
+  }, [baseCards]);
 
   const groupedBySlot = useMemo(() => {
     return SLOT_ORDER.map((slot) => ({
@@ -107,17 +183,17 @@ export default function MemberProgramPage() {
   }, [entries, selectedDate]);
 
   async function handleSave(qty: number) {
-    if (!activeZikr || !profile?.ziyaraId || qty <= 0) return;
+    if (!activeCard || !profile?.ziyaraId || qty <= 0) return;
     setSubmitting(true);
     try {
       await recordZikrEntryOfflineFirst({
         ziyaraId: profile.ziyaraId,
-        zikrId: activeZikr.id,
+        zikrId: activeCard.zikr.id,
         entryDate: selectedDate,
         quantity: qty,
         source: 'personal',
       });
-      setActiveZikr(null);
+      setActiveCard(null);
     } finally {
       setSubmitting(false);
     }
@@ -131,7 +207,7 @@ export default function MemberProgramPage() {
     });
   }
 
-  const totals = zikrCards.reduce(
+  const totals = baseCards.reduce(
     (acc, c) => {
       if (c.effectiveTarget > 0) {
         acc.target += c.effectiveTarget;
@@ -149,29 +225,61 @@ export default function MemberProgramPage() {
 
   return (
     <div className="space-y-5 pb-6">
-      <section className="rounded-[20px] bg-[var(--hero-bg)] text-[var(--hero-text)] p-5 space-y-3">
-        <div className="text-sm font-semibold text-[var(--hero-accent)]">
-          {isAr ? 'تقدمي في هذا اليوم' : 'Ma progression du jour'}
-        </div>
-        <div className="flex items-baseline justify-between">
-          <span className="text-lg font-semibold tabular-nums">
-            {totals.count > 0
-              ? isAr
-                ? `${totals.completed} من ${totals.count} مكتمل`
-                : `${totals.completed} sur ${totals.count} terminé${totals.completed > 1 ? 's' : ''}`
-              : isAr
-              ? 'لا أهداف'
-              : 'Aucun objectif'}
-          </span>
-          <span className="text-3xl font-semibold tabular-nums">
+      <div className="grid grid-cols-2 gap-3">
+        <section className="rounded-[20px] bg-[var(--hero-bg)] text-[var(--hero-text)] p-4 flex flex-col justify-between gap-2 min-h-[116px]">
+          <div className="text-sm font-semibold text-[var(--hero-accent)]">
+            {isAr ? 'تقدمي' : 'Ma progression'}
+          </div>
+          <div className="text-4xl font-semibold tabular-nums leading-none">
             {heroPct}
             {isAr ? '٪' : ' %'}
+          </div>
+          <div>
+            <div className="text-sm tabular-nums mb-1.5">
+              {totals.count > 0
+                ? isAr
+                  ? `${totals.completed} من ${totals.count} مكتمل`
+                  : `${totals.completed} sur ${totals.count} terminé${totals.completed > 1 ? 's' : ''}`
+                : isAr
+                ? 'لا أهداف'
+                : 'Aucun objectif'}
+            </div>
+            <div className="h-2.5 rounded-full bg-white/15 overflow-hidden">
+              <div className="h-full rounded-full bg-[var(--hero-accent)] transition-all duration-300" style={{ width: `${heroPct}%` }} />
+            </div>
+          </div>
+        </section>
+        <Link
+          href="/informations"
+          className="rounded-[20px] border-2 border-[var(--accent-gold)] bg-[var(--bg-elevated)] p-4 flex flex-col justify-between gap-2 min-h-[116px]"
+        >
+          <span className="text-sm font-semibold text-[var(--accent-gold-text)]">
+            {isAr ? 'معلومات' : 'Informations'}
           </span>
-        </div>
-        <div className="h-2.5 rounded-full bg-white/15 overflow-hidden">
-          <div className="h-full rounded-full bg-[var(--hero-accent)] transition-all duration-300" style={{ width: `${heroPct}%` }} />
-        </div>
-      </section>
+          <span className="flex flex-col gap-1.5">
+            <svg width="28" height="28" viewBox="0 0 24 24" fill="none" stroke="var(--accent-primary)" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="9" /><path d="M12 11v6" /><circle cx="12" cy="7.6" r=".6" fill="currentColor" />
+            </svg>
+            <span className="text-[15px] font-bold leading-tight">
+              {isAr ? 'البرنامج، الفنادق، غرفتي' : 'Programme, hôtels, ma chambre'}
+            </span>
+          </span>
+          <span className="text-xs text-[var(--text-secondary)]">{isAr ? 'المس للفتح' : 'Touchez pour ouvrir'}</span>
+        </Link>
+      </div>
+
+      <Link
+        href="/notifications"
+        className="min-h-14 rounded-2xl border-[1.5px] border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 flex items-center gap-3"
+      >
+        <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="var(--accent-gold-text)" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15L6 17z" /><path d="M10 21a2 2 0 0 0 4 0" />
+        </svg>
+        <span className="flex-1 text-base font-semibold leading-snug truncate">
+          {lastNotif ? (isAr ? lastNotif.ar : lastNotif.fr) : isAr ? 'التنبيهات' : 'Mes notifications'}
+        </span>
+        <span aria-hidden="true" className="text-[var(--text-secondary)]">›</span>
+      </Link>
 
       <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
         {stayDates.map((d, idx) => {
@@ -180,7 +288,7 @@ export default function MemberProgramPage() {
             <button
               key={d}
               type="button"
-              onClick={() => setSelectedDate(d)}
+              onClick={() => setPickedDate(d)}
               aria-pressed={active}
               className={`shrink-0 h-14 px-4 rounded-xl border-[1.5px] text-xs font-semibold tabular-nums transition-colors ${
                 active
@@ -225,7 +333,8 @@ export default function MemberProgramPage() {
         groupedBySlot.map(({ slot, items }) => (
           <section key={slot} className="space-y-3">
             <h2 className="text-sm font-semibold text-[var(--text-secondary)] px-1">{t.slots[slot]}</h2>
-            {items.map(({ zikr, effectiveTarget, donePersonal, remaining, pct, groupSummary: gs }) => {
+            {items.map((card) => {
+              const { zikr, effectiveTarget, donePersonal, remaining, pct, groupSummary: gs } = card;
               const completed = remaining === 0;
               const started = donePersonal > 0;
               const badge = completed
@@ -235,9 +344,9 @@ export default function MemberProgramPage() {
                 : { cls: 'bg-[var(--bg-surface)] text-[var(--text-secondary)]', label: isAr ? 'لم يبدأ' : 'Pas commencé' };
               return (
                 <button
-                  key={zikr.id}
+                  key={card.key}
                   type="button"
-                  onClick={() => setActiveZikr(zikr)}
+                  onClick={() => setActiveCard(card)}
                   className={`w-full text-start rounded-2xl border-[1.5px] bg-[var(--bg-elevated)] p-4 space-y-3 transition-colors ${
                     started && !completed ? 'border-[var(--accent-gold)]' : 'border-[var(--border-subtle)]'
                   }`}
@@ -250,28 +359,36 @@ export default function MemberProgramPage() {
                           {zikr.arabicText}
                         </p>
                       )}
-                      <div className="text-sm text-[var(--text-secondary)] tabular-nums mt-0.5">
-                        {isAr ? `${nf(donePersonal)} من ${nf(effectiveTarget)}` : `${nf(donePersonal)} sur ${nf(effectiveTarget)}`}
+                      <div className="mt-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--accent-primary)]">
+                        {zikr.slotPlan?.length ? (isAr ? 'حصتي لهذا الوقت' : 'Ma part pour ce créneau') : zikr.scope === 'stay' ? (isAr ? 'حصتي للزيارة' : 'Ma part du séjour') : (isAr ? 'حصتي اليوم' : 'Ma part du jour')}
+                      </div>
+                      <div className="tabular-nums flex items-baseline gap-2 flex-wrap">
+                        <span className="text-[28px] leading-tight font-bold">{nf(donePersonal)}</span>
+                        <span className="text-lg font-semibold text-[var(--text-secondary)]">{isAr ? `من ${nf(effectiveTarget)}` : `sur ${nf(effectiveTarget)}`}</span>
                         {!completed && (
-                          <span>
-                            {' · '}
+                          <span className="text-sm font-semibold text-[var(--accent-gold-text)]">
                             {isAr ? `المتبقي ${nf(remaining)}` : `reste ${nf(remaining)}`}
+                          </span>
+                        )}
+                        {donePersonal > effectiveTarget && (
+                          <span className="text-sm font-semibold text-[var(--status-ok)]">
+                            {isAr ? `+${nf(donePersonal - effectiveTarget)} زيادة` : `+${nf(donePersonal - effectiveTarget)} en plus`}
                           </span>
                         )}
                       </div>
                     </div>
                     <span className={`shrink-0 px-3 py-1 rounded-full text-xs font-semibold ${badge.cls}`}>{badge.label}</span>
                   </div>
-                  <div className="h-2.5 rounded-full bg-[var(--bg-surface)] overflow-hidden">
+                  <div className="h-3 rounded-full bg-[var(--bg-surface)] overflow-hidden">
                     <div
                       className="h-full rounded-full transition-all duration-300"
                       style={{ width: `${pct}%`, backgroundColor: completed ? 'var(--status-ok)' : 'var(--accent-gold)' }}
                     />
                   </div>
                   {gs && (
-                    <div className="flex items-center justify-between text-xs text-[var(--text-secondary)] tabular-nums">
-                      <span>{isAr ? 'مجموع المجموعة' : 'Total du groupe'}</span>
-                      <span dir="ltr" className="font-semibold text-[var(--text-primary)]">
+                    <div className="flex items-center justify-between text-[11px] text-[var(--text-secondary)] tabular-nums opacity-80">
+                      <span>{zikr.scope === 'stay' ? (isAr ? 'المجموعة (كل الزيارة)' : 'Groupe (tout le séjour)') : (isAr ? 'المجموعة (الزيارة كاملة)' : 'Groupe (séjour entier)')}</span>
+                      <span dir="ltr">
                         {nf(gs.totalDonePersonal + gs.totalDonePot)} / {nf(gs.totalInitialTarget)}
                       </span>
                     </div>
@@ -282,6 +399,30 @@ export default function MemberProgramPage() {
           </section>
         ))
       )}
+
+      {(() => {
+        const groupOnly = baseCards.filter((c) => c.effectiveTarget === 0 && c.groupSummary && c.groupSummary.totalInitialTarget > 0);
+        if (groupOnly.length === 0) return null;
+        return (
+          <section className="space-y-2 pt-2">
+            <h2 className="text-sm font-semibold text-[var(--text-secondary)] px-1">
+              {isAr ? 'أذكار المجموعة بلا حصة لك اليوم' : 'Suivi du groupe (sans part pour vous ce jour)'}
+            </h2>
+            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] divide-y divide-[var(--border-subtle)]">
+              {groupOnly.map((c) => {
+                const gs = c.groupSummary!;
+                const done = gs.totalDonePersonal + gs.totalDonePot;
+                return (
+                  <div key={c.key} className="p-3.5 flex items-center justify-between gap-3 text-sm tabular-nums">
+                    <span className="font-semibold min-w-0 truncate">{isAr ? c.zikr.nameAr : c.zikr.nameFr}</span>
+                    <span dir="ltr" className="text-[var(--text-secondary)]">{nf(done)} / {nf(gs.totalInitialTarget)}</span>
+                  </div>
+                );
+              })}
+            </div>
+          </section>
+        );
+      })()}
 
       {todayEntries.length > 0 && (
         <section className="space-y-2 pt-2">
@@ -329,14 +470,14 @@ export default function MemberProgramPage() {
         </section>
       )}
 
-      {activeZikr && (
+      {activeCard && (
         <CounterSheet
-          zikr={activeZikr}
-          target={zikrCards.find((c) => c.zikr.id === activeZikr.id)?.effectiveTarget ?? 0}
-          done={zikrCards.find((c) => c.zikr.id === activeZikr.id)?.donePersonal ?? 0}
+          zikr={activeCard.zikr}
+          target={activeCard.effectiveTarget}
+          done={activeCard.donePersonal}
           arSize={arSize}
           submitting={submitting}
-          onClose={() => setActiveZikr(null)}
+          onClose={() => setActiveCard(null)}
           onSave={handleSave}
         />
       )}

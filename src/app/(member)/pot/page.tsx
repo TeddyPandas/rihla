@@ -82,7 +82,7 @@ export default function MemberCommonPotPage() {
     <div className="space-y-5 pb-6">
       <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4">
         <h2 className="font-display text-xl font-bold text-[var(--status-pot)]">
-          {isAr ? 'الاحتياطي' : 'Réserve'}
+          {isAr ? 'احتياطي المجموعة' : 'Réserve du groupe'}
         </h2>
         <p className="text-xs text-[var(--text-secondary)] mt-1">
           {isAr

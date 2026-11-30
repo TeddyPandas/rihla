@@ -4,6 +4,8 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useAppShell } from '@/components/providers/app-shell-provider';
 import type { CountryCode } from 'libphonenumber-js';
+import { sanitizePhoneDigits } from '@/lib/auth/phone';
+import { getManagedZiyara } from '@/lib/ziyara/current';
 
 interface MemberRow {
   id: string;
@@ -28,13 +30,18 @@ export default function CheikhMembersPage() {
   const [defaultPassword, setDefaultPassword] = useState('Ziyara2026');
   const [fullName, setFullName] = useState('');
   const [creating, setCreating] = useState(false);
+  const [ziyaraId, setZiyaraId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
 
   const loadMembers = useCallback(async () => {
     const supabase = createClient();
+    const z = await getManagedZiyara<{ id: string }>(supabase, 'id');
+    setZiyaraId(z?.id ?? null);
+    if (!z) { setLoading(false); return; }
     const { data } = await supabase
       .from('group_members')
       .select('id, ziyara_id, phone_e164, full_name, role, must_change_password, last_synced_at, created_at')
+      .eq('ziyara_id', z.id)
       .order('created_at', { ascending: true });
     if (data) setMembers(data as MemberRow[]);
     setLoading(false);
@@ -76,6 +83,7 @@ export default function CheikhMembersPage() {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
+          ziyaraId: ziyaraId ?? undefined,
           country,
           phone,
           defaultPassword,
@@ -131,7 +139,10 @@ export default function CheikhMembersPage() {
                 required
                 placeholder="77 123 45 67"
                 value={phone}
-                onChange={(e) => setPhone(e.target.value)}
+                onChange={(e) => setPhone(sanitizePhoneDigits(e.target.value))}
+                inputMode="numeric"
+                pattern="[0-9]*"
+                maxLength={10}
                 className="flex-1 h-12 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm tabular-nums"
               />
             </div>

@@ -13,8 +13,13 @@ export default function CheikhAdminLayout({ children }: { children: React.ReactN
   const tabs = [
     { href: '/admin', label: isAr ? 'لوحة المتابعة' : 'Tableau de bord' },
     { href: '/admin/zikr', label: isAr ? 'الأذكار والأهداف' : 'Zikr & Objectifs' },
+    { href: '/admin/voyage', label: isAr ? 'الرحلة' : 'Voyage' },
     { href: '/admin/members', label: isAr ? 'الأعضاء' : 'Membres' },
     { href: '/admin/redistribute', label: isAr ? 'إعادة التوزيع' : 'Redistribution' },
+    { href: '/admin/suivi', label: isAr ? 'المتابعة العامة' : 'Suivi global' },
+    { href: '/admin/informations', label: isAr ? 'المعلومات' : 'Informations' },
+    { href: '/admin/chambres', label: isAr ? 'الغرف' : 'Chambres' },
+    { href: '/admin/rappels', label: isAr ? 'تذكيرات' : 'Rappels' },
     { href: '/admin/analytics', label: isAr ? 'الإحصائيات' : 'Graphiques' },
   ];
 
