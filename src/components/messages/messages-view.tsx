@@ -49,11 +49,25 @@ export function MessagesView({ ziyaraId, isManager, isAr, myMemberId }: { ziyara
     setTimeout(() => endRef.current?.scrollIntoView({ block: 'end' }), 50);
   }, []);
 
-  useEffect(() => { void loadThreads(); const i = setInterval(() => { void loadThreads(); }, 20000); return () => clearInterval(i); }, [loadThreads]);
+  const openRef = useRef<string | null>(null);
+  openRef.current = open;
+  useEffect(() => {
+    void loadThreads();
+    const i = setInterval(() => { void loadThreads(); }, 30000);
+    // Temps réel : un nouveau message déclenche aussitôt le rafraîchissement.
+    const sb = createClient();
+    const ch = sb.channel(`msgs-${ziyaraId}`)
+      .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, () => {
+        void loadThreads();
+        if (openRef.current) void loadMsgs(openRef.current);
+      })
+      .subscribe();
+    return () => { clearInterval(i); void sb.removeChannel(ch); };
+  }, [loadThreads, loadMsgs, ziyaraId]);
   useEffect(() => {
     if (!open) return;
     void loadMsgs(open);
-    const i = setInterval(() => { void loadMsgs(open); }, 8000);
+    const i = setInterval(() => { void loadMsgs(open); }, 30000);
     return () => clearInterval(i);
   }, [open, loadMsgs]);
 
@@ -64,6 +78,7 @@ export function MessagesView({ ziyaraId, isManager, isAr, myMemberId }: { ziyara
     setBusy(false);
     if (error) return setErr(error.message);
     setText('');
+    void fetch('/api/messages/push', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ threadId: open }) }).catch(() => {});
     await loadMsgs(open);
     void loadThreads();
   }

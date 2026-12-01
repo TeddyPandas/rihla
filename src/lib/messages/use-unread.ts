@@ -14,9 +14,11 @@ export function useUnreadMessages(ziyaraId: string | undefined | null): number {
   useEffect(() => {
     void refresh();
     const i = setInterval(() => { void refresh(); }, 30000);
+    const sb = createClient();
+    const ch = sb.channel(`unread-${ziyaraId}`).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'messages' }, () => { void refresh(); }).subscribe();
     window.addEventListener('messages-read', refresh);
     window.addEventListener('online', refresh);
-    return () => { clearInterval(i); window.removeEventListener('messages-read', refresh); window.removeEventListener('online', refresh); };
+    return () => { void sb.removeChannel(ch); clearInterval(i); window.removeEventListener('messages-read', refresh); window.removeEventListener('online', refresh); };
   }, [refresh]);
   return n;
 }
