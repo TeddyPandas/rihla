@@ -3,12 +3,19 @@
 import React from 'react';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
+import { useEffect, useState } from 'react';
+import { createClient } from '@/lib/supabase/client';
+import { getManagedZiyara } from '@/lib/ziyara/current';
+import { useUnreadMessages } from '@/lib/messages/use-unread';
 import { useAppShell } from '@/components/providers/app-shell-provider';
 
 export default function CheikhAdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const { lang, setLang, theme, toggleTheme, palette, setPalette } = useAppShell();
   const isAr = lang === 'ar';
+  const [zid, setZid] = useState<string | null>(null);
+  useEffect(() => { (async () => { const z = await getManagedZiyara(createClient()); if (z) setZid(z.id); })(); }, [pathname]);
+  const unreadMsgs = useUnreadMessages(zid);
 
   const tabs = [
     { href: '/admin', label: isAr ? 'لوحة المتابعة' : 'Tableau de bord' },
@@ -18,6 +25,7 @@ export default function CheikhAdminLayout({ children }: { children: React.ReactN
     { href: '/admin/redistribute', label: isAr ? 'إعادة التوزيع' : 'Redistribution' },
     { href: '/admin/suivi', label: isAr ? 'المتابعة العامة' : 'Suivi global' },
     { href: '/admin/informations', label: isAr ? 'المعلومات' : 'Informations' },
+    { href: '/admin/messages', label: isAr ? 'الرسائل' : 'Messages' },
     { href: '/admin/coran', label: isAr ? 'القرآن' : 'Coran' },
     { href: '/admin/chambres', label: isAr ? 'الغرف' : 'Chambres' },
     { href: '/admin/rappels', label: isAr ? 'تذكيرات' : 'Rappels' },
@@ -83,6 +91,7 @@ export default function CheikhAdminLayout({ children }: { children: React.ReactN
                 }`}
               >
                 {tab.label}
+                {tab.href === '/admin/messages' && unreadMsgs > 0 && <span className="ms-1.5 min-w-5 h-5 px-1 rounded-full bg-[var(--status-late)] text-white text-[11px] font-bold flex items-center justify-center tabular-nums">{unreadMsgs}</span>}
               </Link>
             );
           })}

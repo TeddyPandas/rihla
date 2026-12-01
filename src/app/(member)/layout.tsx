@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { useUnreadMessages } from '@/lib/messages/use-unread';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -87,7 +88,7 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
     if (!isOnline || !('serviceWorker' in navigator)) return;
     let cancelled = false;
     void navigator.serviceWorker.ready.then(async () => {
-      for (const path of ['/', '/pot', '/informations', '/historique', '/notifications', '/biographie', '/profil', '/coran', '/export']) {
+      for (const path of ['/', '/pot', '/informations', '/historique', '/notifications', '/biographie', '/profil', '/coran', '/export', '/messages']) {
         if (cancelled) return;
         try {
           await fetch(path, { credentials: 'include' });
@@ -100,6 +101,7 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
   }, [isOnline]);
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const unreadMsgs = useUnreadMessages(profile?.ziyaraId);
   useEffect(() => {
     setMenuOpen(false);
   }, [pathname]);
@@ -135,6 +137,7 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
   ];
   const drawerItems = [
     { href: '/informations', label: isAr ? 'معلومات' : 'Informations', icon: ICONS.info },
+    { href: '/messages', label: isAr ? 'الرسائل' : 'Messages', icon: ICONS.info, badge: unreadMsgs },
     { href: '/coran', label: isAr ? 'ختمة القرآن' : 'Coran (30 juz)', icon: ICONS.book },
     { href: '/export', label: isAr ? 'تصدير أذكاري' : 'Exporter mes zikr', icon: ICONS.cal },
     { href: '/historique', label: t.navHistory, icon: ICONS.cal },
@@ -233,8 +236,9 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
               menuActive ? 'text-[var(--accent-primary)]' : 'text-[var(--text-secondary)]'
             }`}
           >
-            <span className={`h-8 w-14 rounded-full flex items-center justify-center ${menuActive ? 'bg-[var(--accent-primary-soft)]' : ''}`}>
+            <span className={`relative h-8 w-14 rounded-full flex items-center justify-center ${menuActive ? 'bg-[var(--accent-primary-soft)]' : ''}`}>
               {svg(ICONS.menu, 26)}
+              {unreadMsgs > 0 && <span className="absolute top-0 end-2 min-w-5 h-5 px-1 rounded-full bg-[var(--status-late)] text-white text-[11px] font-bold flex items-center justify-center tabular-nums">{unreadMsgs}</span>}
             </span>
             {isAr ? 'القائمة' : 'Menu'}
           </button>
@@ -286,7 +290,8 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
                   }`}
                 >
                   <span className="text-[var(--accent-primary)]">{svg(item.icon, 28)}</span>
-                  {item.label}
+                  <span className="flex-1">{item.label}</span>
+                  {'badge' in item && (item as { badge?: number }).badge ? <span className="min-w-6 h-6 px-1.5 rounded-full bg-[var(--status-late)] text-white text-xs font-bold flex items-center justify-center tabular-nums">{(item as { badge?: number }).badge}</span> : null}
                 </Link>
               );
             })}
