@@ -87,7 +87,7 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
     if (!isOnline || !('serviceWorker' in navigator)) return;
     let cancelled = false;
     void navigator.serviceWorker.ready.then(async () => {
-      for (const path of ['/', '/pot', '/informations', '/historique', '/notifications', '/biographie', '/profil']) {
+      for (const path of ['/', '/pot', '/informations', '/historique', '/notifications', '/biographie', '/profil', '/coran', '/export']) {
         if (cancelled) return;
         try {
           await fetch(path, { credentials: 'include' });
@@ -135,6 +135,8 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
   ];
   const drawerItems = [
     { href: '/informations', label: isAr ? 'معلومات' : 'Informations', icon: ICONS.info },
+    { href: '/coran', label: isAr ? 'ختمة القرآن' : 'Coran (30 juz)', icon: ICONS.book },
+    { href: '/export', label: isAr ? 'تصدير أذكاري' : 'Exporter mes zikr', icon: ICONS.cal },
     { href: '/historique', label: t.navHistory, icon: ICONS.cal },
     { href: '/notifications', label: isAr ? 'التنبيهات والتذكيرات' : 'Notifications et rappels', icon: ICONS.bell },
     { href: '/biographie', label: isAr ? 'السيرة' : 'Biographie du Maître', icon: ICONS.book },

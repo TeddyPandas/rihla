@@ -91,6 +91,31 @@ export async function cancelZikrEntryOfflineFirst(params: {
   }
 }
 
+/** Marque un juz comme terminé (ou non) : enregistré tout de suite sur le téléphone, envoyé dès que possible. */
+export async function setQuranDoneOfflineFirst(params: {
+  ziyaraId: string;
+  juzRowId: string;
+  cycle: number;
+  juz: number;
+  done: boolean;
+}): Promise<void> {
+  const clientMutationId = crypto.randomUUID();
+  const nowIso = new Date().toISOString();
+  await offlineDb.transaction('rw', offlineDb.quranJuz, offlineDb.outbox, async () => {
+    await offlineDb.quranJuz.update(params.juzRowId, { doneAt: params.done ? nowIso : null });
+    await offlineDb.outbox.add({
+      clientMutationId,
+      type: 'quran_done',
+      payload: { client_mutation_id: clientMutationId, type: 'quran_done', cycle: params.cycle, juz: params.juz, done: params.done },
+      createdAt: nowIso,
+      attempts: 0,
+    });
+  });
+  if (typeof navigator !== 'undefined' && navigator.onLine) {
+    void flushOutboxAndPull(params.ziyaraId);
+  }
+}
+
 let isSyncRunning = false;
 
 export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
@@ -129,16 +154,18 @@ export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
       await offlineDb.outbox.bulkDelete(idsToDelete);
     }
 
-    const [defsRes, goalsRes, entriesRes, summaryRes] = await Promise.all([
+    const [defsRes, goalsRes, entriesRes, summaryRes, quranRes, quranSetRes] = await Promise.all([
       supabase.from('zikr_definitions').select('*').eq('ziyara_id', ziyaraId).order('sort_order'),
       supabase.from('member_goals').select('*').eq('ziyara_id', ziyaraId),
       supabase.from('zikr_entries').select('*').eq('ziyara_id', ziyaraId),
       supabase.rpc('get_group_zikr_summary', { p_ziyara_id: ziyaraId }),
+      supabase.from('quran_juz').select('id, cycle, juz, assigned_by, done_at').eq('ziyara_id', ziyaraId),
+      supabase.from('quran_settings').select('*').eq('ziyara_id', ziyaraId).maybeSingle(),
     ]);
 
     await offlineDb.transaction(
       'rw',
-      [offlineDb.zikrDefs, offlineDb.goals, offlineDb.entries, offlineDb.groupSummary, offlineDb.outbox],
+      [offlineDb.zikrDefs, offlineDb.goals, offlineDb.entries, offlineDb.groupSummary, offlineDb.outbox, offlineDb.quranJuz, offlineDb.quranSettings],
       async () => {
         if (defsRes.data) {
           await offlineDb.zikrDefs.clear();
@@ -191,6 +218,35 @@ export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
                 synced: true,
               });
             }
+          }
+        }
+
+        if (quranRes.data) {
+          // Un « terminé » fait hors ligne et pas encore envoyé ne doit pas être écrasé par la lecture serveur.
+          const pendingDone = (await offlineDb.outbox.toArray()).some((o) => o.type === 'quran_done');
+          if (!pendingDone) {
+            await offlineDb.quranJuz.clear();
+            await offlineDb.quranJuz.bulkPut(
+              quranRes.data.map((q) => ({
+                id: q.id,
+                cycle: q.cycle,
+                juz: q.juz,
+                assignedBy: q.assigned_by,
+                doneAt: q.done_at,
+              }))
+            );
+          }
+        }
+        if (!quranSetRes.error) {
+          await offlineDb.quranSettings.clear();
+          if (quranSetRes.data) {
+            await offlineDb.quranSettings.put({
+              ziyaraId,
+              enabled: quranSetRes.data.enabled,
+              cycleDays: quranSetRes.data.cycle_days,
+              selfPick: quranSetRes.data.self_pick,
+              maxSelfPick: quranSetRes.data.max_self_pick,
+            });
           }
         }
 
