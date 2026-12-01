@@ -40,7 +40,7 @@ export default function CheikhAdminLayout({ children }: { children: React.ReactN
                 {isAr ? 'فضاء المسؤول' : 'Espace Gestionnaire'}
               </div>
               <h1 className="text-lg font-semibold leading-tight truncate">
-                {isAr ? 'زيارة فاس ٢٠٢٦' : 'Ziyara Fès 2026'}
+                {isAr ? 'زاد المسافر' : 'Zaadul Moussafir'}
               </h1>
             </div>
           </div>

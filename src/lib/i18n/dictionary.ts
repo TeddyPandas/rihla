@@ -4,7 +4,7 @@ export type Palette = 'A' | 'B';
 
 export const dictionary = {
   fr: {
-    appName: 'Ziyara Fès',
+    appName: 'Zaadul Moussafir',
     subtitle: 'Suivi de Zikr • 19 – 27 Décembre 2026',
     online: 'Synchronisé',
     offline: 'Hors-ligne (saisie locale active)',
@@ -31,7 +31,7 @@ export const dictionary = {
     },
   },
   ar: {
-    appName: 'زيارة فاس',
+    appName: 'زاد المسافر',
     subtitle: 'متابعة الذكر • ١٩ – ٢٧ دجنبر ٢٠٢٦',
     online: 'متزامن',
     offline: 'بدون إنترنت (الحفظ المحلي نشط)',

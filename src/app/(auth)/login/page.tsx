@@ -140,7 +140,7 @@ export default function LoginPage() {
           <circle cx="22" cy="6" r="4.5" fill="var(--accent-gold)" />
         </svg>
         <div>
-          <div className="text-2xl font-semibold leading-tight">{isAr ? 'زيارة فاس' : 'Ziyara Fès'}</div>
+          <div className="text-2xl font-semibold leading-tight">{isAr ? 'زاد المسافر' : 'Zaadul Moussafir'}</div>
           <div className="text-sm text-[var(--text-secondary)]">{isAr ? '١٩ – ٢٧ دجنبر ٢٠٢٦' : '19 – 27 décembre 2026'}</div>
         </div>
       </div>

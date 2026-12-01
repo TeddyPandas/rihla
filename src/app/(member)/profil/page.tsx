@@ -201,7 +201,7 @@ export default function ProfilPage() {
       >
         {isAr ? 'تسجيل الخروج' : 'Se déconnecter'}
       </button>
-      <div className="text-center text-[13px] text-[var(--text-secondary)]">Ziyara Fès 2026</div>
+      <div className="text-center text-[13px] text-[var(--text-secondary)]">Zaadul Moussafir · زاد المسافر</div>
     </div>
   );
 }

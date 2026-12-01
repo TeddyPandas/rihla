@@ -21,7 +21,7 @@ export async function POST(request: Request) {
       .from('group_members').select('id').eq('user_id', user.id).eq('ziyara_id', ziyaraId).eq('role', 'cheikh').maybeSingle();
     if (!caller) return NextResponse.json({ error: 'Action réservée au gestionnaire' }, { status: 403 });
 
-    webpush.setVapidDetails('mailto:contact@rihla.app', pub, priv);
+    webpush.setVapidDetails('mailto:contact@zaadul-moussafir.app', pub, priv);
     const admin = createAdminSupabaseClient();
     // Seuls les membres de ce voyage sont ciblés.
     const { data: valid } = await admin.from('group_members').select('id').eq('ziyara_id', ziyaraId).in('id', memberIds);
