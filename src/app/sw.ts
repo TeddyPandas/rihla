@@ -1,6 +1,6 @@
 import { defaultCache } from '@serwist/next/worker';
 import type { PrecacheEntry, SerwistGlobalConfig } from 'serwist';
-import { ExpirationPlugin, NetworkFirst, Serwist } from 'serwist';
+import { ExpirationPlugin, NetworkFirst, NetworkOnly, Serwist } from 'serwist';
 
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
@@ -16,6 +16,11 @@ const serwist = new Serwist({
   clientsClaim: true,
   navigationPreload: true,
   runtimeCaching: [
+    // Données Supabase : jamais mises en cache (sinon d'anciennes données peuvent être relues après la reconnexion).
+    {
+      matcher: ({ url }) => url.hostname.endsWith('.supabase.co'),
+      handler: new NetworkOnly(),
+    },
     // Pages de l'application : conservées 30 jours (au lieu de 24 h) pour rester
     // lisibles hors ligne pendant tout le voyage.
     {

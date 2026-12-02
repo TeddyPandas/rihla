@@ -7,6 +7,8 @@ import { usePathname } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { offlineDb } from '@/lib/offline/db';
 import { flushOutboxAndPull } from '@/lib/offline/sync-engine';
+import { useSyncState } from '@/lib/offline/sync-state';
+import { SyncBadge } from '@/components/member/sync-badge';
 import { createClient } from '@/lib/supabase/client';
 import { getManagedZiyara, pickMemberRow } from '@/lib/ziyara/current';
 import { useAppShell } from '@/components/providers/app-shell-provider';
@@ -19,6 +21,9 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
 
   const profile = useLiveQuery(() => offlineDb.profile.toCollection().first(), []);
   const outboxCount = useLiveQuery(() => offlineDb.outbox.count(), []) ?? 0;
+  const syncState = useSyncState();
+  const syncingNow = syncing || syncState.phase === 'syncing';
+  const hasPending = outboxCount > 0;
 
   useEffect(() => {
     async function bootstrapProfile() {
@@ -81,6 +86,16 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
     document.addEventListener('visibilitychange', onVisible);
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [isOnline, profile?.ziyaraId]);
+
+  // Nouveaux essais automatiques : tant qu'il reste des saisies à envoyer et que le réseau est là,
+  // on retente peu après la reconnexion, puis toutes les 15 secondes.
+  useEffect(() => {
+    if (!profile?.ziyaraId || !isOnline || !hasPending) return;
+    const id = profile.ziyaraId;
+    const first = setTimeout(() => { void flushOutboxAndPull(id); }, 1500);
+    const iv = setInterval(() => { void flushOutboxAndPull(id); }, 15000);
+    return () => { clearTimeout(first); clearInterval(iv); };
+  }, [isOnline, hasPending, profile?.ziyaraId]);
 
   // Dès la première visite avec du réseau, on charge les pages principales pour
   // que le service worker les garde et qu'elles s'ouvrent ensuite hors ligne.
@@ -150,7 +165,7 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
 
   return (
     <div className="min-h-dvh flex flex-col pb-28">
-      {(!isOnline || outboxCount > 0 || syncing) && (
+      {(!isOnline || outboxCount > 0 || syncingNow) && (
         <div
           role="status"
           className={`safe-top sticky top-0 z-30 px-4 py-2.5 text-sm font-medium flex items-center justify-center gap-2 ${
@@ -159,10 +174,10 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
               : 'bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
           }`}
         >
-          {!isOnline ? t.offline : syncing ? t.syncing : null}
+          {!isOnline ? t.offline : syncingNow ? t.syncing : null}
           {outboxCount > 0 && (
             <span className="tabular-nums font-semibold">
-              {isOnline && !syncing ? '' : '· '}
+              {isOnline && !syncingNow ? '' : '· '}
               {outboxCount} {t.pendingMutations}
             </span>
           )}

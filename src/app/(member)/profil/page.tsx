@@ -6,6 +6,7 @@ import { useRouter } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { offlineDb } from '@/lib/offline/db';
 import { flushOutboxAndPull } from '@/lib/offline/sync-engine';
+import { clearSyncLog, readSyncLog, useSyncState } from '@/lib/offline/sync-state';
 import { createClient } from '@/lib/supabase/client';
 import { useAppShell } from '@/components/providers/app-shell-provider';
 
@@ -20,6 +21,9 @@ export default function ProfilPage() {
   const [loggingOut, setLoggingOut] = useState(false);
 
   const synced = outboxCount === 0;
+  const syncState = useSyncState();
+  const logLines = readSyncLog();
+  void syncState;
 
   async function syncNow() {
     if (!profile?.ziyaraId || !navigator.onLine) return;
@@ -116,6 +120,37 @@ export default function ProfilPage() {
         >
           {syncing ? '…' : isAr ? 'زامن' : 'Synchroniser'}
         </button>
+      </section>
+
+      <section className={`${card} space-y-2.5`}>
+        <details>
+          <summary className="text-[15px] font-semibold cursor-pointer min-h-11 flex items-center">
+            {isAr ? 'سجل المزامنة (للدعم)' : 'Journal de synchronisation (pour le support)'}
+          </summary>
+          <div className="space-y-2 pt-2">
+            <pre className="max-h-64 overflow-auto rounded-xl bg-[var(--bg-surface)] p-3 text-[12px] leading-relaxed whitespace-pre-wrap break-words" dir="ltr">
+              {logLines.length === 0
+                ? '—'
+                : logLines.map((l) => `${new Date(l.t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}  ${l.msg}`).join('\n')}
+            </pre>
+            <div className="flex gap-2">
+              <button
+                type="button"
+                onClick={() => { void navigator.clipboard?.writeText(logLines.map((l) => `${new Date(l.t).toISOString()} ${l.msg}`).join('\n')); }}
+                className="h-11 px-4 rounded-xl border-[1.5px] border-[var(--border-subtle)] text-sm font-semibold"
+              >
+                {isAr ? 'نسخ' : 'Copier'}
+              </button>
+              <button
+                type="button"
+                onClick={clearSyncLog}
+                className="h-11 px-4 rounded-xl border-[1.5px] border-[var(--border-subtle)] text-sm font-semibold"
+              >
+                {isAr ? 'مسح' : 'Effacer'}
+              </button>
+            </div>
+          </div>
+        </details>
       </section>
 
       <section className={`${card} space-y-2.5`}>
