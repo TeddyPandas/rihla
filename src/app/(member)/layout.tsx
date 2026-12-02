@@ -2,6 +2,7 @@
 
 import React, { useEffect, useState } from 'react';
 import { useUnreadMessages } from '@/lib/messages/use-unread';
+import { useNewBadges } from '@/lib/badges/use-badges';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -117,6 +118,7 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
 
   const [menuOpen, setMenuOpen] = useState(false);
   const unreadMsgs = useUnreadMessages(profile?.ziyaraId);
+  const { coran: coranBadge, notifs: notifBadge } = useNewBadges(profile?.ziyaraId, pathname);
   useEffect(() => {
     setMenuOpen(false);
   }, [pathname]);
@@ -149,16 +151,16 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
 
   const navItems = [
     { href: '/', label: isAr ? 'اليوم' : "Aujourd'hui", icon: ICONS.sun },
-    { href: '/pot', label: isAr ? 'احتياطي المجموعة' : 'Réserve du groupe', icon: ICONS.basket },
     { href: '/messages', label: isAr ? 'الرسائل' : 'Messages', icon: ICONS.chat, badge: unreadMsgs },
+    { href: '/coran', label: isAr ? 'القرآن' : 'Coran', icon: ICONS.book, badge: coranBadge },
   ];
   const drawerItems = [
+    { href: '/pot', label: isAr ? 'احتياطي المجموعة' : 'Réserve du groupe', icon: ICONS.basket },
     { href: '/informations', label: isAr ? 'معلومات' : 'Informations', icon: ICONS.info },
-    { href: '/coran', label: isAr ? 'ختمة القرآن' : 'Coran (30 juz)', icon: ICONS.book },
     { href: '/export', label: isAr ? 'تصدير أذكاري' : 'Exporter mes zikr', icon: ICONS.cal },
     { href: '/historique', label: t.navHistory, icon: ICONS.cal },
-    { href: '/notifications', label: isAr ? 'التنبيهات والتذكيرات' : 'Notifications et rappels', icon: ICONS.bell },
-    { href: '/biographie', label: isAr ? 'السيرة' : 'Biographie du Maître', icon: ICONS.book },
+    { href: '/notifications', label: isAr ? 'التنبيهات والتذكيرات' : 'Notifications et rappels', icon: ICONS.bell, badge: notifBadge },
+    { href: '/biographie', label: isAr ? 'السير' : 'Biographies', icon: ICONS.book },
     { href: '/profil', label: t.navProfile, icon: ICONS.user },
   ];
   const menuActive = drawerItems.some((d) => pathname.startsWith(d.href));
@@ -187,8 +189,11 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
       <main className="flex-1 max-w-lg md:max-w-2xl w-full mx-auto px-5 pt-4 safe-top">
         <div className="mb-5 space-y-1">
           <div className="flex items-center justify-between gap-3">
-            <div className="text-sm text-[var(--text-secondary)] truncate">
-              {profile ? (isAr ? profile.ziyaraTitleAr : profile.ziyaraTitleFr) : t.appName}
+            <div className="flex items-center gap-2.5 min-w-0">
+              <img src="/logo-zaadul-moussafir.png" width={36} height={36} alt="" className="h-9 w-9 rounded-xl shrink-0" />
+              <div className="text-sm text-[var(--text-secondary)] truncate">
+                {profile ? (isAr ? profile.ziyaraTitleAr : profile.ziyaraTitleFr) : t.appName}
+              </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               {profile?.role === 'cheikh' && (
@@ -255,6 +260,7 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
           >
             <span className={`relative h-8 w-14 rounded-full flex items-center justify-center ${menuActive ? 'bg-[var(--accent-primary-soft)]' : ''}`}>
               {svg(ICONS.menu, 26)}
+              {notifBadge > 0 && <span className="absolute top-0 end-1 min-w-5 h-5 px-1 rounded-full bg-[var(--status-late)] text-white text-[11px] font-bold flex items-center justify-center tabular-nums">{notifBadge}</span>}
             </span>
             {isAr ? 'القائمة' : 'Menu'}
           </button>
