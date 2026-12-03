@@ -54,6 +54,7 @@ export default function CheikhAdminLayout({ children }: { children: React.ReactN
         { href: '/admin/messages', label: isAr ? 'الرسائل' : 'Messages' },
         { href: '/admin/rappels', label: isAr ? 'تذكيرات' : 'Rappels' },
         { href: '/admin/informations', label: isAr ? 'المعلومات' : 'Informations' },
+        { href: '/admin/biographies', label: isAr ? 'السير' : 'Biographies' },
       ],
     },
   ];

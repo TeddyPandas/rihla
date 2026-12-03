@@ -20,7 +20,11 @@ export default function CartePage() {
   useEffect(() => {
     if (!zid) return;
     setPlaces(cachedPlaces(zid));
-    void loadPlaces(zid).then(setPlaces);
+    void loadPlaces(zid).then((l) => {
+      setPlaces(l);
+      const f = new URLSearchParams(window.location.search).get('focus');
+      if (f && l.some((p) => p.id === f)) setFocus(f);
+    });
   }, [zid]);
 
   const card = 'rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4';

@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import { compressImage } from '@/lib/image-compress';
 import { createClient } from '@/lib/supabase/client';
 
 interface Thread { id: string; member_id: string; member_name: string; manager_id: string; manager_name: string; last_at: string; last_kind: string | null; last_body: string | null; unread: number; mine: boolean }
@@ -102,7 +103,8 @@ export function MessagesView({ ziyaraId, isManager, isAr, myMemberId }: { ziyara
     const f = e.target.files?.[0]; e.target.value = '';
     if (!f) return;
     setBusy(true);
-    const path = await upload(f, (f.name.split('.').pop() || 'jpg').toLowerCase());
+    const small = await compressImage(f);
+    const path = await upload(small, small === f ? (f.name.split('.').pop() || 'jpg').toLowerCase() : 'jpg');
     setBusy(false);
     if (path) await send('image', null, path, null);
   }

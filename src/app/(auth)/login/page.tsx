@@ -83,7 +83,6 @@ export default function LoginPage() {
       } else {
         router.replace('/');
       }
-      router.refresh();
     } catch {
       setErrorMsg(isAr ? 'حدث خطأ أثناء الاتصال.' : 'Erreur de connexion au serveur.');
     } finally {

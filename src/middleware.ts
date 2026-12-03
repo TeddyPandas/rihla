@@ -2,6 +2,9 @@ import { NextResponse, type NextRequest } from 'next/server';
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 
 export async function middleware(request: NextRequest) {
+  // Les préchargements de liens (prefetch) n'ont pas besoin de la vérification complète : elle a lieu à la vraie navigation.
+  if (request.headers.get('next-router-prefetch') || request.headers.get('purpose') === 'prefetch') return NextResponse.next({ request });
+
   let response = NextResponse.next({ request });
 
   const supabase = createServerClient(

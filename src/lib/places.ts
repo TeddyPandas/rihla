@@ -41,3 +41,20 @@ export function parseMapsUrl(url: string): { lat: number; lng: number } | null {
   const lat = Number(m[1]); const lng = Number(m[2]);
   return Number.isFinite(lat) && Number.isFinite(lng) ? { lat, lng } : null;
 }
+
+export interface Bio {
+  id: string; name_fr: string; name_ar: string | null; subtitle_fr: string | null; body_fr: string; body_ar: string | null;
+  photo_path: string | null; location: string | null; place_id: string | null; sort_order: number;
+}
+const bioKey = (zid: string) => `ziyara_bios_${zid}`;
+export function cachedBios(zid: string): Bio[] {
+  try { return JSON.parse(localStorage.getItem(bioKey(zid)) ?? '[]') as Bio[]; } catch { return []; }
+}
+export async function loadBios(zid: string): Promise<Bio[]> {
+  if (typeof navigator !== 'undefined' && navigator.onLine) {
+    const { data, error } = await createClient().from('ziyara_bios').select('*').eq('ziyara_id', zid).order('sort_order').order('created_at');
+    if (!error && data) { try { localStorage.setItem(bioKey(zid), JSON.stringify(data)); } catch {} return data as Bio[]; }
+  }
+  return cachedBios(zid);
+}
+export const bioPhotoUrl = (path: string | null) => path ? createClient().storage.from('bios').getPublicUrl(path).data.publicUrl : null;
