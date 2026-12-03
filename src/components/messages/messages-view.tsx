@@ -22,6 +22,8 @@ function Media({ path, kind }: { path: string; kind: 'image' | 'audio' }) {
 export function MessagesView({ ziyaraId, isManager, isAr, myMemberId }: { ziyaraId: string; isManager: boolean; isAr: boolean; myMemberId: string | null }) {
   const [threads, setThreads] = useState<Thread[]>([]);
   const [managers, setManagers] = useState<Manager[]>([]);
+  const [members, setMembers] = useState<{ id: string; name: string }[]>([]);
+  const [pick, setPick] = useState('');
   const [open, setOpen] = useState<string | null>(null);
   const [msgs, setMsgs] = useState<Msg[]>([]);
   const [text, setText] = useState('');
@@ -36,9 +38,14 @@ export function MessagesView({ ziyaraId, isManager, isAr, myMemberId }: { ziyara
     const s = createClient();
     const { data } = await s.rpc('message_threads_list', { p_ziyara_id: ziyaraId });
     setThreads((data ?? []) as Thread[]);
-    const mg = await s.rpc('message_managers', { p_ziyara_id: ziyaraId });
-    setManagers((mg.data ?? []) as Manager[]);
-  }, [ziyaraId]);
+    if (isManager) {
+      const mm = await s.rpc('message_members', { p_ziyara_id: ziyaraId });
+      setMembers((mm.data ?? []) as { id: string; name: string }[]);
+    } else {
+      const mg = await s.rpc('message_managers', { p_ziyara_id: ziyaraId });
+      setManagers((mg.data ?? []) as Manager[]);
+    }
+  }, [ziyaraId, isManager]);
 
   const loadMsgs = useCallback(async (id: string) => {
     const s = createClient();
@@ -136,6 +143,15 @@ export function MessagesView({ ziyaraId, isManager, isAr, myMemberId }: { ziyara
     setOpen(data as string);
   }
 
+  async function startThreadWithMember(memberId: string) {
+    if (!memberId) return;
+    const { data, error } = await createClient().rpc('message_open_thread_for_member', { p_ziyara_id: ziyaraId, p_member_id: memberId });
+    if (error) return setErr(error.message);
+    setPick('');
+    await loadThreads();
+    setOpen(data as string);
+  }
+
   async function forward() {
     if (!open || !forwardTo) return;
     if (!window.confirm(isAr ? 'تحويل هذه المحادثة ؟' : 'Transmettre cette conversation à ce gestionnaire ?')) return;
@@ -204,6 +220,18 @@ export function MessagesView({ ziyaraId, isManager, isAr, myMemberId }: { ziyara
   return (
     <div className="space-y-4">
       {err && <div role="alert" className="p-3 rounded-xl text-sm font-semibold bg-[var(--status-late-soft)] text-[var(--status-late)]">{err}</div>}
+      {isManager && members.length > 0 && (
+        <section className={`${card} space-y-2`}>
+          <h2 className="font-bold">{isAr ? 'اكتب إلى مريد' : 'Écrire à un membre'}</h2>
+          <div className="flex gap-2">
+            <select value={pick} onChange={(e) => setPick(e.target.value)} className="flex-1 min-w-0 h-12 px-3 rounded-xl border-[1.5px] border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-base">
+              <option value="">{isAr ? 'اختر مريدًا…' : 'Choisir un membre…'}</option>
+              {members.map((m) => <option key={m.id} value={m.id}>{m.name}</option>)}
+            </select>
+            <button type="button" disabled={!pick} onClick={() => startThreadWithMember(pick)} className="h-12 px-4 shrink-0 rounded-xl bg-[var(--accent-primary)] text-[var(--text-on-accent)] font-semibold disabled:opacity-40">{isAr ? 'فتح' : 'Ouvrir'}</button>
+          </div>
+        </section>
+      )}
       {!isManager && (
         <section className={`${card} space-y-2`}>
           <h2 className="font-bold">{isAr ? 'اكتب إلى مسؤول' : 'Écrire à un gestionnaire'}</h2>
