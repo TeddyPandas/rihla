@@ -13,6 +13,7 @@ import { syncLog } from '@/lib/offline/sync-state';
 import { getFesTodayDate, getFesPrayerTimes } from '@/lib/prayer/fes-schedule';
 import { useAppShell } from '@/components/providers/app-shell-provider';
 import { CounterSheet } from '@/components/member/counter-sheet';
+import { MapCard } from '@/components/map/map-card';
 
 interface CardView {
   key: string;
@@ -291,6 +292,8 @@ export default function MemberProgramPage() {
           <span className="text-xs text-[var(--text-secondary)]">{isAr ? 'المس للفتح' : 'Touchez pour ouvrir'}</span>
         </Link>
       </div>
+
+      <MapCard ziyaraId={profile?.ziyaraId} isAr={isAr} />
 
       <Link
         href="/notifications"

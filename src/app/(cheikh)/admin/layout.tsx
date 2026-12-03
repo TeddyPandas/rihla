@@ -44,6 +44,7 @@ export default function CheikhAdminLayout({ children }: { children: React.ReactN
         { href: '/admin/voyage', label: isAr ? 'الرحلة' : 'Voyage' },
         { href: '/admin/members', label: isAr ? 'الأعضاء' : 'Membres' },
         { href: '/admin/chambres', label: isAr ? 'الغرف' : 'Chambres' },
+        { href: '/admin/lieux', label: isAr ? 'الأماكن' : 'Lieux (carte)' },
       ],
     },
     {
