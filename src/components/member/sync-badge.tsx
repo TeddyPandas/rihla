@@ -26,10 +26,7 @@ export function SyncBadge({ ziyaraId }: { ziyaraId: string | undefined }) {
     }
   }
 
-  const time = sync.lastSyncAt
-    ? new Date(sync.lastSyncAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
-    : null;
-  const cls = 'inline-flex items-center gap-2 text-[14px] font-semibold rounded-full px-3 min-h-9';
+  const cls = 'inline-flex items-center gap-1.5 text-[13px] font-semibold rounded-full px-3 min-h-9 whitespace-nowrap';
   const ok = 'bg-[var(--status-ok-soft)] text-[var(--status-ok)]';
   const warn = 'bg-[var(--status-offline-soft)] text-[var(--status-offline)]';
 
@@ -48,8 +45,8 @@ export function SyncBadge({ ziyaraId }: { ziyaraId: string | undefined }) {
       <button type="button" onClick={force} className={`${cls} ${warn} min-h-11`}>
         <span aria-hidden="true">⟳</span>
         {pending > 0
-          ? isAr ? `${pending} لم تُرسل · اضغط للمزامنة` : `${pending} pas encore synchronisée${pending > 1 ? 's' : ''} · Appuyez pour synchroniser`
-          : isAr ? 'اضغط للمزامنة' : 'Appuyez pour synchroniser'}
+          ? isAr ? `${pending} في الانتظار` : `${pending} en attente`
+          : isAr ? 'إعادة المحاولة' : 'Réessayer'}
       </button>
     );
   } else {
@@ -57,17 +54,11 @@ export function SyncBadge({ ziyaraId }: { ziyaraId: string | undefined }) {
       <span className={`${cls} ${ok}`}>
         <span aria-hidden="true">✓</span>
         {isAr ? 'تمت المزامنة' : 'Synchronisé'}
-        {time && <span className="tabular-nums font-medium opacity-80">· {time}</span>}
       </span>
     );
   }
 
   return (
-    <div className="pt-1 space-y-1" aria-live="polite">
-      {node}
-      {isOnline && sync.lastError && (
-        <div className="text-[13px] text-[var(--status-late)]">{sync.lastError}</div>
-      )}
-    </div>
+    <div className="shrink-0" aria-live="polite">{node}</div>
   );
 }

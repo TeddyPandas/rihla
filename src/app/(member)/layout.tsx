@@ -215,13 +215,17 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
               </button>
             </div>
           </div>
-          <div className="text-[26px] font-semibold leading-tight">
-            {profile?.fullName
-              ? isAr
-                ? `السلام عليكم، ${profile.fullName}`
-                : `Salam, ${profile.fullName.split(' ')[0]}`
-              : t.appName}
+          <div className="flex items-center justify-between gap-3">
+            <div className="text-[26px] font-semibold leading-tight min-w-0 truncate">
+              {profile?.fullName
+                ? isAr
+                  ? `السلام عليكم، ${profile.fullName}`
+                  : `Salam, ${profile.fullName.split(' ')[0]}`
+                : t.appName}
+            </div>
+            <SyncBadge ziyaraId={profile?.ziyaraId} />
           </div>
+          {syncState.lastError && isOnline && <div className="text-[13px] text-[var(--status-late)]">{syncState.lastError}</div>}
         </div>
         {children}
       </main>

@@ -13,6 +13,7 @@ import { syncLog } from '@/lib/offline/sync-state';
 import { getFesTodayDate, getFesPrayerTimes } from '@/lib/prayer/fes-schedule';
 import { useAppShell } from '@/components/providers/app-shell-provider';
 import { CounterSheet } from '@/components/member/counter-sheet';
+import { useBadgeCounts } from '@/lib/badges/use-badges';
 import { MapCard } from '@/components/map/map-card';
 
 interface CardView {
@@ -42,6 +43,7 @@ export default function MemberProgramPage() {
   const isAr = lang === 'ar';
 
   const profile = useLiveQuery(() => offlineDb.profile.toCollection().first(), []);
+  const { notifs: notifBadge } = useBadgeCounts();
   const zikrDefs = useLiveQuery(() => offlineDb.zikrDefs.orderBy('sortOrder').toArray(), []) ?? [];
   const goals = useLiveQuery(() => offlineDb.goals.toArray(), []) ?? [];
   const entries = useLiveQuery(() => offlineDb.entries.toArray(), []) ?? [];
@@ -305,6 +307,7 @@ export default function MemberProgramPage() {
         <span className="flex-1 text-base font-semibold leading-snug truncate">
           {lastNotif ? (isAr ? lastNotif.ar : lastNotif.fr) : isAr ? 'التنبيهات' : 'Mes notifications'}
         </span>
+        {notifBadge > 0 && <span className="min-w-6 h-6 px-1.5 rounded-full bg-[var(--status-late)] text-white text-xs font-bold flex items-center justify-center tabular-nums">{notifBadge}</span>}
         <span aria-hidden="true" className="text-[var(--text-secondary)]">›</span>
       </Link>
 
