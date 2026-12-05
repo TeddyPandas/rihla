@@ -39,9 +39,9 @@ export function PlacesMap({ places, interactive = true, height = 180, isAr = fal
         mk.bindPopup(`<strong>${title}</strong><br/>${k.icon} ${isAr ? k.ar : k.fr}${p.city ? ' · ' + p.city.replace(/</g, '&lt;') : ''}`);
         markers.current.set(p.id, mk);
       }
-      if (places.length > 0) map.fitBounds(L.latLngBounds(places.map((p) => [p.lat, p.lng] as [number, number])), { padding: [28, 28], maxZoom: 13 });
+      if (places.length > 0) map.fitBounds(L.latLngBounds(places.map((p) => [p.lat, p.lng] as [number, number])), { padding: [28, 28], maxZoom: 13, animate: false });
       mapRef.current = map;
-      setTimeout(() => map.invalidateSize(), 150);
+      setTimeout(() => { if (mapRef.current === map) map.invalidateSize({ animate: false }); }, 150);
     })();
     return () => { cancelled = true; mapRef.current?.remove(); mapRef.current = null; };
   }, [places, interactive, isAr]);
@@ -49,7 +49,7 @@ export function PlacesMap({ places, interactive = true, height = 180, isAr = fal
   useEffect(() => {
     if (!focusId || !mapRef.current) return;
     const mk = markers.current.get(focusId);
-    if (mk) { mapRef.current.setView(mk.getLatLng(), 15); mk.openPopup(); }
+    if (mk) { mapRef.current.setView(mk.getLatLng(), 15, { animate: false }); mk.openPopup(); }
   }, [focusId]);
 
   return <div ref={el} style={{ height }} className="w-full rounded-2xl overflow-hidden border border-[var(--border-subtle)] z-0" aria-label={isAr ? 'خريطة' : 'Carte'} />;

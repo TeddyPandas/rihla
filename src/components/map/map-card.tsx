@@ -13,7 +13,7 @@ export function MapCard({ ziyaraId, isAr }: { ziyaraId: string | undefined; isAr
   useEffect(() => {
     if (!ziyaraId) return;
     setPlaces(cachedPlaces(ziyaraId));
-    void loadPlaces(ziyaraId).then(setPlaces);
+    void loadPlaces(ziyaraId).then((l) => setPlaces((prev) => (JSON.stringify(prev) === JSON.stringify(l) ? prev : l)));
   }, [ziyaraId]);
   if (!ziyaraId || places.length === 0) return null;
   return (

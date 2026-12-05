@@ -21,7 +21,7 @@ export default function CartePage() {
     if (!zid) return;
     setPlaces(cachedPlaces(zid));
     void loadPlaces(zid).then((l) => {
-      setPlaces(l);
+      setPlaces((prev) => (JSON.stringify(prev) === JSON.stringify(l) ? prev : l));
       const f = new URLSearchParams(window.location.search).get('focus');
       if (f && l.some((p) => p.id === f)) setFocus(f);
     });
