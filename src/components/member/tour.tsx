@@ -30,65 +30,36 @@ interface Step {
 }
 
 const STEPS: Step[] = [
-  { id: 'welcome', route: '/', sheet: 'closed',
-    fr: { title: 'Bienvenue dans Zaadul Moussafir', body: 'Ce petit guide vous montre l’essentiel en deux minutes. Appuyez sur « Suivant ». Vous pourrez le revoir à tout moment depuis le Menu.' },
-    ar: { title: 'مرحبًا بكم في زاد المسافر', body: 'هذا الدليل القصير يعرّفك بالأساسيات في دقيقتين. اضغط «التالي». يمكنك إعادته في أي وقت من القائمة.' } },
-  { id: 'install', special: 'install',
-    fr: { title: 'Installer l’application', body: '' }, ar: { title: 'تثبيت التطبيق', body: '' } },
-  { id: 'progress', route: '/', target: 'progress', sheet: 'closed', optional: true,
-    fr: { title: 'Ma progression', body: 'Le pourcentage de vos zikr faits pour le jour choisi.' },
-    ar: { title: 'تقدّمي', body: 'نسبة ما أنجزته من أذكار في اليوم المختار.' } },
-  { id: 'days', route: '/', target: 'days', sheet: 'closed', optional: true,
-    fr: { title: 'Le jour', body: 'Touchez un jour pour voir ses zikr. Par défaut, c’est aujourd’hui.' },
-    ar: { title: 'اليوم', body: 'المس يومًا لترى أذكاره. افتراضيًا يظهر اليوم الحالي.' } },
+  { id: 'install', special: 'install', route: '/', sheet: 'closed',
+    fr: { title: 'Bienvenue dans Zaadul Moussafir', body: 'Ce guide vous montre l’essentiel en 10 étapes.' },
+    ar: { title: 'مرحبًا بكم في زاد المسافر', body: 'هذا الدليل يعرّفك بالأساسيات في 10 خطوات.' } },
   { id: 'zikr', route: '/', target: 'zikr-card', sheet: 'closed', optional: true,
-    fr: { title: 'Vos zikr', body: 'Chaque carte montre « Ma part » (le nombre qui vous a été attribué) et ce qu’il reste. Touchez une carte pour l’ouvrir : on l’ouvre ensemble.' },
-    ar: { title: 'أذكارك', body: 'كل بطاقة تُظهر «حصتي» (العدد المسند إليك) وما تبقّى. المس البطاقة لفتحها، سنفتحها معًا.' } },
+    fr: { title: 'Vos zikr du jour', body: 'Chaque carte montre « Ma part » (le nombre qui vous a été attribué) et ce qu’il reste. Changez de jour avec les boutons « Jour » plus haut. On ouvre une carte ensemble.' },
+    ar: { title: 'أذكار اليوم', body: 'كل بطاقة تُظهر «حصتي» (العدد المسند إليك) وما تبقّى. غيّر اليوم بأزرار «اليوم» في الأعلى. لنفتح بطاقة معًا.' } },
   { id: 'plus', route: '/', target: 'sheet-plus', sheet: 'open', optional: true,
-    fr: { title: 'Compter', body: 'Touchez ce gros bouton à chaque zikr : +1 à chaque fois.' },
-    ar: { title: 'العدّ', body: 'المس هذا الزر الكبير مع كل ذكر: +1 في كل مرة.' } },
-  { id: 'quick', route: '/', target: 'sheet-quick', sheet: 'open', optional: true,
-    fr: { title: 'Ajouter vite', body: 'Ces boutons ajoutent un paquet d’un coup. La flèche à gauche annule le dernier ajout.' },
-    ar: { title: 'إضافة سريعة', body: 'هذه الأزرار تضيف دفعة واحدة. السهم على اليسار يلغي آخر إضافة.' } },
+    fr: { title: 'Compter', body: 'Touchez ce gros bouton à chaque zikr (+1). En dessous : des boutons pour ajouter un paquet d’un coup, ou une case pour taper un nombre précis.' },
+    ar: { title: 'العدّ', body: 'المس هذا الزر مع كل ذكر (+1). وتحته أزرار لإضافة دفعة واحدة، أو خانة لكتابة عدد محدد.' } },
   { id: 'rest', route: '/', target: 'sheet-rest', sheet: 'open', optional: true,
     fr: { title: 'J’ai fait toute ma part', body: 'Vous avez déjà récité le nombre qui vous était attribué ? Touchez « Valider tout le reste » : votre part est complétée d’un coup.' },
     ar: { title: 'أتممت حصتي', body: 'أتممت العدد المسند إليك؟ المس «إتمام المتبقي» فتكتمل حصتك دفعة واحدة.' } },
-  { id: 'free', route: '/', target: 'sheet-free', sheet: 'open', optional: true,
-    fr: { title: 'Un nombre précis', body: 'Ou tapez le nombre exact que vous avez fait, puis « Ajouter ».' },
-    ar: { title: 'عدد محدد', body: 'أو اكتب العدد الذي أنجزته بالضبط ثم «أضف».' } },
   { id: 'save', route: '/', target: 'sheet-save', sheet: 'open', optional: true,
     fr: { title: 'Enregistrer', body: 'Toujours finir par « Enregistrer ». Sans réseau, c’est gardé sur le téléphone et envoyé dès que la connexion revient.' },
     ar: { title: 'حفظ', body: 'اختم دائمًا بـ«حفظ». بدون إنترنت يُحفظ على الهاتف ويُرسل عند عودة الاتصال.' } },
   { id: 'infos', route: '/', target: 'infos', sheet: 'closed', optional: true,
     fr: { title: 'Informations', body: 'Le programme du voyage, les hôtels, votre chambre et les infos pratiques : formules de ziyara, invocations utiles…' },
     ar: { title: 'معلومات', body: 'برنامج الرحلة والفنادق وغرفتك والمعلومات العملية: صيغ الزيارة والأدعية…' } },
+  { id: 'coran', route: '/coran', target: 'coran-mine', optional: true,
+    fr: { title: 'Coran', body: 'Vos juz à lire. Quand vous avez fini, touchez « Terminé ». Pas de juz ? Prenez un numéro libre plus bas sur cette page.' },
+    ar: { title: 'القرآن', body: 'أجزاؤك للقراءة. عند الإتمام المس «أنهيته». ليس لديك جزء؟ خذ رقمًا حرًّا أسفل هذه الصفحة.' } },
   { id: 'notifs', route: '/', target: 'notifs', sheet: 'closed', optional: true,
-    fr: { title: 'Rappels', body: 'Les rappels du gestionnaire arrivent ici. Une pastille rouge signale un nouveau rappel.' },
-    ar: { title: 'التذكيرات', body: 'تصل هنا تذكيرات المسؤول. النقطة الحمراء تعني تذكيرًا جديدًا.' } },
-  { id: 'nav-coran', route: '/', target: 'nav-coran', sheet: 'closed', optional: true,
-    fr: { title: 'Coran', body: 'La lecture du Coran en 30 juz, partagée entre les membres du groupe.' },
-    ar: { title: 'القرآن', body: 'ختمة القرآن في 30 جزءًا، موزّعة بين أفراد المجموعة.' } },
-  { id: 'coran-mine', route: '/coran', target: 'coran-mine', optional: true,
-    fr: { title: 'Mes juz', body: 'Les juz qui vous sont attribués. Quand vous avez fini la lecture, touchez « Terminé ».' },
-    ar: { title: 'أجزائي', body: 'الأجزاء المسندة إليك. عند إتمام القراءة المس «أنهيته».' } },
-  { id: 'coran-free', route: '/coran', target: 'coran-free', optional: true,
-    fr: { title: 'Prendre un juz', body: 'Pas de juz ? Touchez un numéro libre pour le prendre.' },
-    ar: { title: 'اختيار جزء', body: 'ليس لديك جزء؟ المس رقمًا حرًّا لأخذه.' } },
-  { id: 'push', route: '/notifications', target: 'push', optional: true,
-    fr: { title: 'Notifications du téléphone', body: 'Touchez « Activer » pour recevoir les rappels même app fermée. Sur iPhone, l’app doit d’abord être installée sur l’écran d’accueil.' },
-    ar: { title: 'إشعارات الهاتف', body: 'المس «تفعيل» لتصلك التذكيرات حتى والتطبيق مغلق. على الآيفون يجب أولًا تثبيت التطبيق على الشاشة الرئيسية.' } },
-  { id: 'msg', route: '/messages', target: 'msg-new', optional: true,
-    fr: { title: 'Écrire au gestionnaire', body: 'Touchez le nom d’un gestionnaire pour lui écrire. Votre message est privé. Vous pouvez aussi envoyer une photo.' },
-    ar: { title: 'راسل المسؤول', body: 'المس اسم المسؤول لمراسلته. رسالتك خاصة، ويمكنك إرسال صورة.' } },
-  { id: 'nav-msg', route: '/messages', target: 'nav-messages', optional: true,
-    fr: { title: 'Nouveaux messages', body: 'Une pastille rouge ici signale un message non lu.' },
-    ar: { title: 'رسائل جديدة', body: 'النقطة الحمراء هنا تعني رسالة غير مقروءة.' } },
+    fr: { title: 'Rappels', body: 'Les rappels du gestionnaire arrivent ici (pastille rouge = nouveau). Ouvrez-les et touchez « Activer » pour les recevoir aussi sur le téléphone.' },
+    ar: { title: 'التذكيرات', body: 'تصل هنا تذكيرات المسؤول (النقطة الحمراء = جديد). افتحها والمس «تفعيل» لتصلك على الهاتف أيضًا.' } },
+  { id: 'msg', route: '/', target: 'nav-messages', sheet: 'closed', optional: true,
+    fr: { title: 'Messages', body: 'Écrivez au gestionnaire ici : votre message est privé, et vous pouvez envoyer une photo. Pastille rouge = message non lu.' },
+    ar: { title: 'الرسائل', body: 'راسل المسؤول من هنا: رسالتك خاصة ويمكنك إرسال صورة. النقطة الحمراء = رسالة غير مقروءة.' } },
   { id: 'menu', route: '/', target: 'menu', sheet: 'closed', optional: true,
-    fr: { title: 'Le Menu', body: 'Réserve du groupe, biographies, carte des lieux, historique, profil… et ce guide, à revoir quand vous voulez.' },
-    ar: { title: 'القائمة', body: 'احتياطي المجموعة، السير، خريطة الأماكن، السجل، الملف الشخصي… وهذا الدليل متى شئت.' } },
-  { id: 'end', route: '/', sheet: 'closed',
-    fr: { title: 'C’est parti !', body: 'Bonne ziyara. Qu’Allah l’accepte de chacun de nous.' },
-    ar: { title: 'هيا بنا!', body: 'زيارة مباركة، تقبّل الله منّا ومنكم.' } },
+    fr: { title: 'Le Menu', body: 'Réserve du groupe, biographies, carte des lieux, profil… Et pour revoir ce guide : Menu, puis « Guide de l’application ». Bonne ziyara !' },
+    ar: { title: 'القائمة', body: 'احتياطي المجموعة، السير، خريطة الأماكن، الملف الشخصي… ولإعادة هذا الدليل: القائمة ثم «دليل التطبيق». زيارة مباركة!' } },
 ];
 
 const q = (id: string) => document.querySelector<HTMLElement>(`[data-tour="${id}"]`);
@@ -156,6 +127,7 @@ export function MemberTour({ isAr, ready }: { isAr: boolean; ready: boolean }) {
 
   const finish = useCallback(async () => {
     try { localStorage.setItem(DONE_KEY, '1'); } catch {}
+    if (window.location.hash === '#guide') window.history.replaceState(null, '', window.location.pathname);
     setIdx(null); setRect(null); elRef.current = null;
     await setSheet('closed');
   }, []);
@@ -176,7 +148,6 @@ export function MemberTour({ isAr, ready }: { isAr: boolean; ready: boolean }) {
     void (async () => {
       setBusy(true);
       if (step.special === 'install') {
-        if (isStandalone()) { setBusy(false); setIdx((i) => (i === null ? i : Math.max(0, Math.min(STEPS.length - 1, i + dirRef.current)))); return; }
         setPlat(platform()); setCanPrompt(!!installEvt);
       }
       if (step.route && window.location.pathname !== step.route) {
@@ -249,7 +220,9 @@ export function MemberTour({ isAr, ready }: { isAr: boolean; ready: boolean }) {
     );
     return (
       <div className="space-y-3 text-[15px] leading-relaxed">
-        <p>{isAr ? 'ثبّت التطبيق على الشاشة الرئيسية: يفتح كتطبيق عادي ويعمل بدون إنترنت.' : 'Installez l’app sur l’écran d’accueil : elle s’ouvre comme une vraie application et marche sans réseau.'}</p>
+        <p>{isAr ? step.ar.body : step.fr.body}</p>
+        {isStandalone() ? null : <>
+        <p className="font-semibold">{isAr ? 'ثبّت التطبيق على الشاشة الرئيسية: يفتح كتطبيق عادي ويعمل بدون إنترنت.' : 'Installez l’app sur l’écran d’accueil : elle s’ouvre comme une vraie application et marche sans réseau.'}</p>
         {canPrompt && (
           <button type="button" onClick={async () => { await installEvt?.prompt(); installEvt = null; setCanPrompt(false); }} className="w-full h-12 rounded-xl bg-[var(--accent-primary)] text-[var(--text-on-accent)] font-semibold">
             {isAr ? 'تثبيت الآن' : 'Installer maintenant'}
@@ -262,6 +235,7 @@ export function MemberTour({ isAr, ready }: { isAr: boolean; ready: boolean }) {
           })}
         </div>
         {plat === 'ios' ? ios : samsung}
+        </>}
       </div>
     );
   };
