@@ -280,7 +280,7 @@ export default function CheikhZikrConfigPage() {
         </div>
       </section>
 
-      <section className={sec}>
+      <section data-tour="adm-zikr-new" className={sec}>
         <h2 className="text-xl font-bold text-[var(--accent-primary)] mb-4">
           {editId ? (isAr ? 'تعديل الذكر' : 'Modifier le zikr') : (isAr ? 'ذكر جديد' : 'Nouveau zikr')}
         </h2>
@@ -318,7 +318,7 @@ export default function CheikhZikrConfigPage() {
         </form>
       </section>
 
-      <section className={sec}>
+      <section data-tour="adm-zikr-assign" className={sec}>
         <h2 className="text-xl font-bold text-[var(--accent-primary)] mb-4">{isAr ? 'تعيين ذكر' : 'Attribuer un zikr'}</h2>
         <form onSubmit={handleDistribute} className="grid grid-cols-1 sm:grid-cols-2 gap-4">
           <div>

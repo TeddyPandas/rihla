@@ -225,7 +225,7 @@ export function MessagesView({ ziyaraId, isManager, isAr, myMemberId }: { ziyara
     <div className="space-y-4">
       {err && <div role="alert" className="p-3 rounded-xl text-sm font-semibold bg-[var(--status-late-soft)] text-[var(--status-late)]">{err}</div>}
       {isManager && members.length > 0 && (
-        <section className={`${card} space-y-2`}>
+        <section data-tour="adm-msg-new" className={`${card} space-y-2`}>
           <h2 className="font-bold">{isAr ? 'اكتب إلى مريد' : 'Écrire à un membre'}</h2>
           <div className="flex gap-2">
             <select value={pick} onChange={(e) => setPick(e.target.value)} className="flex-1 min-w-0 h-12 px-3 rounded-xl border-[1.5px] border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-base">

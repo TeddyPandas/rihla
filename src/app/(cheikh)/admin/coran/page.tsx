@@ -126,7 +126,7 @@ export default function AdminQuranPage() {
         <button type="button" onClick={saveSettings} className="h-12 px-5 rounded-xl bg-[var(--accent-primary)] text-[var(--text-on-accent)] font-semibold">{isAr ? 'حفظ' : 'Enregistrer'}</button>
       </section>
 
-      <section className={sec}>
+      <section data-tour="adm-coran-grid" className={sec}>
         <div className="flex items-center justify-between gap-2">
           <button type="button" disabled={cycle <= 1} onClick={() => { const c = cycle - 1; setCycle(c); if (z) void loadGrid(z.id, c); }} className="h-12 w-12 rounded-xl border-[1.5px] border-[var(--border-subtle)] disabled:opacity-40">‹</button>
           <div className="text-center">
