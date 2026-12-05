@@ -27,6 +27,8 @@ interface CardView {
   groupSummary?: LocalGroupSummary;
 }
 
+const PRAYER_IDX: Record<string, number> = { morning: 0, fajr: 1, dhuhr: 2, asr: 3, maghrib: 4, isha: 5, night: 6 };
+
 const SLOT_ORDER: TimeSlot[] = [
   'morning',
   'fajr',
@@ -181,6 +183,42 @@ export default function MemberProgramPage() {
     })).filter((g) => g.items.length > 0);
   }, [zikrCards]);
 
+  // Retard par jour (jours passés et créneaux déjà dépassés aujourd'hui), avec le même découpage par créneau que les cartes.
+  const lateByDay = useMemo(() => {
+    const pt = getFesPrayerTimes(fesToday) as unknown as Record<string, string>;
+    const now = getFesCurrentTime();
+    let curIdx = -1;
+    for (const sl of ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha']) if (pt[sl] && now >= pt[sl]) curIdx = PRAYER_IDX[sl];
+    const out = new Map<string, number>();
+    for (const d of stayDates) {
+      if (d > fesToday) continue;
+      let n = 0;
+      for (const z of zikrDefs) {
+        if (z.scope === 'stay') continue;
+        const target = goals.filter((g) => g.zikrId === z.id && g.targetDate === d).reduce((a, g) => a + Math.max(0, g.initialTarget + g.adjustedDelta), 0);
+        if (target <= 0) continue;
+        const done = entries.filter((e) => e.zikrId === z.id && e.source === 'personal' && e.status === 'active' && e.entryDate === d).reduce((a, e) => a + e.quantity, 0);
+        if (done >= target) continue;
+        const plan = z.slotPlan;
+        if (!plan || plan.length === 0) { if (d < fesToday) n++; continue; }
+        const sum = plan.reduce((a, p) => a + p.qty, 0) || 1;
+        let left = target, doneLeft = done;
+        plan.forEach((p, i) => {
+          const last = i === plan.length - 1;
+          const t = last ? left : Math.min(left, Math.floor((target * p.qty) / sum));
+          left -= t;
+          const dn = last ? Math.max(0, doneLeft) : Math.min(t, doneLeft);
+          doneLeft -= dn;
+          if (t - dn > 0 && (d < fesToday || (PRAYER_IDX[p.slot] ?? 9) < curIdx)) n++;
+        });
+      }
+      if (n > 0) out.set(d, n);
+    }
+    return out;
+  }, [stayDates, fesToday, zikrDefs, goals, entries]);
+  const lateToday = lateByDay.get(fesToday) ?? 0;
+  const lateDaysBefore = [...lateByDay.keys()].filter((d) => d < fesToday);
+
   const todayEntries = useMemo(() => {
     return entries
       .filter((e) => e.entryDate === selectedDate && e.source === 'personal')
@@ -249,8 +287,11 @@ export default function MemberProgramPage() {
               const { zikr, effectiveTarget, donePersonal, remaining, pct, groupSummary: gs } = card;
               const completed = remaining === 0;
               const started = donePersonal > 0;
+              const late = !completed && (selectedDate < fesToday || (selectedDate === fesToday && card.slot !== 'anytime' && slotPhase(card.slot) === 'late'));
               const badge = completed
                 ? { cls: 'bg-[var(--status-ok-soft)] text-[var(--status-ok)]', label: isAr ? 'مكتمل' : 'Fait' }
+                : late
+                ? { cls: 'bg-[var(--status-late)] text-white', label: isAr ? 'متأخر' : 'En retard' }
                 : started
                 ? { cls: 'bg-[var(--status-offline-soft)] text-[var(--status-offline)]', label: isAr ? 'جارٍ' : 'En cours' }
                 : { cls: 'bg-[var(--bg-surface)] text-[var(--text-secondary)]', label: isAr ? 'لم يبدأ' : 'Pas commencé' };
@@ -261,7 +302,7 @@ export default function MemberProgramPage() {
                   data-tour={card.key === tourKey ? 'zikr-card' : undefined}
                   onClick={() => setActiveCard(card)}
                   className={`w-full text-start rounded-2xl border-[1.5px] bg-[var(--bg-elevated)] p-4 space-y-3 transition-colors ${
-                    started && !completed ? 'border-[var(--accent-gold)]' : 'border-[var(--border-subtle)]'
+                    late ? 'border-[var(--status-late)] border-2' : started && !completed ? 'border-[var(--accent-gold)]' : 'border-[var(--border-subtle)]'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3">
@@ -314,7 +355,6 @@ export default function MemberProgramPage() {
     return cur;
   }, [selectedDate, fesToday, prayerTimes]);
   // Ordre d'affichage : Maintenant → Dans la journée → En retard → Plus tard → créneaux entièrement faits.
-  const PRAYER_IDX: Record<string, number> = { morning: 0, fajr: 1, dhuhr: 2, asr: 3, maghrib: 4, isha: 5, night: 6 };
   const slotPhase = useCallback((slot: TimeSlot): 'now' | 'free' | 'late' | 'later' => {
     if (slot === 'anytime') return 'free';
     if (slot === nowSlot) return 'now';
@@ -386,6 +426,26 @@ export default function MemberProgramPage() {
         </Link>
       </div>
 
+      {(lateToday > 0 || lateDaysBefore.length > 0) && (
+        <button
+          type="button"
+          onClick={() => { const d = lateDaysBefore[0] ?? fesToday; setPickedDate(d); }}
+          className="w-full min-h-14 rounded-2xl bg-[var(--status-late-soft)] border-[1.5px] border-[var(--status-late)] px-4 py-2.5 flex items-center gap-3 text-start"
+        >
+          <span aria-hidden="true" className="text-xl">⚠</span>
+          <span className="flex-1 text-[15px] leading-snug">
+            <span className="block font-bold text-[var(--status-late)]">{isAr ? 'لديك تأخير' : 'Vous avez du retard'}</span>
+            <span className="block text-sm">
+              {[
+                lateToday > 0 ? (isAr ? `${lateToday} اليوم` : `${lateToday} créneau${lateToday > 1 ? 'x' : ''} aujourd’hui`) : null,
+                lateDaysBefore.length > 0 ? (isAr ? `${lateDaysBefore.length} يوم سابق` : `${lateDaysBefore.length} jour${lateDaysBefore.length > 1 ? 's' : ''} précédent${lateDaysBefore.length > 1 ? 's' : ''}`) : null,
+              ].filter(Boolean).join(' · ')}
+            </span>
+          </span>
+          <span className="text-sm font-semibold text-[var(--status-late)] whitespace-nowrap">{isAr ? 'عرض' : 'Voir'} ›</span>
+        </button>
+      )}
+
       <Link
         data-tour="notifs"
         href="/notifications"
@@ -401,7 +461,7 @@ export default function MemberProgramPage() {
         <span aria-hidden="true" className="text-[var(--text-secondary)]">›</span>
       </Link>
 
-      <div data-tour="days" className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+      <div data-tour="days" className="flex gap-2 overflow-x-auto pt-1.5 pe-1.5 pb-1 no-scrollbar">
         {stayDates.map((d, idx) => {
           const active = d === selectedDate;
           return (
@@ -410,12 +470,13 @@ export default function MemberProgramPage() {
               type="button"
               onClick={() => setPickedDate(d)}
               aria-pressed={active}
-              className={`shrink-0 h-14 px-4 rounded-xl border-[1.5px] text-xs font-semibold tabular-nums transition-colors ${
+              className={`relative shrink-0 h-14 px-4 rounded-xl border-[1.5px] text-xs font-semibold tabular-nums transition-colors ${
                 active
                   ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
                   : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
               }`}
             >
+              {lateByDay.has(d) && <span aria-label={isAr ? 'متأخر' : 'en retard'} className="absolute -top-1 -end-1 h-3.5 w-3.5 rounded-full bg-[var(--status-late)] ring-2 ring-[var(--bg-canvas)]" />}
               <div>{isAr ? `اليوم ${idx + 1}` : `Jour ${idx + 1}`}</div>
               <div className="opacity-80">{d.slice(5)}</div>
             </button>
