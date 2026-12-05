@@ -180,7 +180,7 @@ export default function AdminInformationsPage() {
         </section>
       )}
 
-      <section className={sec}>
+      <section data-tour="adm-infos" className={sec}>
         <div className="flex items-center justify-between gap-3 mb-3">
           <h2 className="text-xl font-bold text-[var(--accent-primary)]">{tab === 'programme' ? (isAr ? 'أيام الرحلة' : 'Jours du programme') : (isAr ? 'المعلومات العملية' : 'Informations pratiques')}</h2>
           {!formOpen && <button type="button" onClick={openNew} className="h-11 px-4 rounded-xl bg-[var(--accent-primary)] text-[var(--text-on-accent)] text-sm font-semibold">{isAr ? '+ إضافة' : '+ Ajouter'}</button>}

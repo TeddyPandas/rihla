@@ -325,13 +325,13 @@ export default function CheikhRealtimeDashboard() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4 space-y-3">
+      <section data-tour="adm-filters" className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4 space-y-3">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <div className="flex items-center gap-2 text-xs font-semibold text-[var(--accent-primary)]">
             <span className="w-2 h-2 rounded-full bg-[var(--accent-primary)] animate-pulse" />
             <span>
               {isAr ? 'مباشر • آخر تحديث:' : 'Temps réel actif • Mis à jour :'}{' '}
-              <span className="tabular-nums">
+              <span className="tabular-nums" suppressHydrationWarning>
                 {lastRefresh.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}
               </span>
             </span>
@@ -558,7 +558,7 @@ export default function CheikhRealtimeDashboard() {
 
       <QuranDashCard isAr={isAr} />
 
-      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4 space-y-3">
+      <section data-tour="adm-late" className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h2 className="font-display text-lg font-bold text-[var(--status-late)]">
             {isAr ? `المتأخرون (${lateList.length})` : `Membres en retard (${lateList.length})`}

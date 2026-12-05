@@ -288,7 +288,7 @@ export default function CheikhRedistributePage() {
         </div>
       </section>
 
-      <section className={`${box} space-y-3`}>
+      <section data-tour="adm-redis-take" className={`${box} space-y-3`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h3 className="text-lg font-semibold">{isAr ? '1. ما الذي نسترجعه؟' : '1. Ce que vous reprenez'}</h3>
           <span className="flex flex-wrap gap-2 text-sm font-semibold">
@@ -359,7 +359,7 @@ export default function CheikhRedistributePage() {
         </div>
       </section>
 
-      <section className={`${box} space-y-4`}>
+      <section data-tour="adm-redis-give" className={`${box} space-y-4`}>
         <h3 className="text-lg font-semibold">{isAr ? '2. لمن نعطيه؟' : '2. À qui le donner'}</h3>
         <div>
           <div className="flex items-center justify-between mb-2">

@@ -87,7 +87,7 @@ export default function RemindersPage() {
 
   return (
     <div className="space-y-5 max-w-3xl">
-      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-5">
+      <section data-tour="adm-rappels" className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-5">
         <h2 className="text-xl font-semibold">{isAr ? 'التذكيرات' : 'Rappels'}</h2>
         <p className="text-sm text-[var(--text-secondary)] mt-1">{isAr ? 'أرسل رسالة إلى الأعضاء. تظهر في صفحة التنبيهات، وكإشعار على الهاتف لمن فعّله.' : 'Envoyez un message aux membres. Il apparaît dans leurs Alertes, et en notification sur le téléphone pour ceux qui l’ont activée.'}</p>
       </section>

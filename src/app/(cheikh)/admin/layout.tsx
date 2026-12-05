@@ -2,6 +2,7 @@
 
 import React from 'react';
 import Link from 'next/link';
+import { AdminTour } from '@/components/admin/admin-tour';
 import { usePathname } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
@@ -84,6 +85,7 @@ export default function CheikhAdminLayout({ children }: { children: React.ReactN
             <Link href="/" className={chip}>
               {isAr ? 'واجهة المريد' : 'Vue Membre'}
             </Link>
+            <button type="button" data-tour="adm-guide" onClick={() => window.dispatchEvent(new Event('ziyara:admin-tour'))} aria-label={isAr ? 'الدليل' : 'Guide'} title={isAr ? 'الدليل' : 'Guide'} className={chip}>?</button>
             <button
               type="button"
               onClick={() => setPalette(palette === 'A' ? 'B' : 'A')}
@@ -102,7 +104,7 @@ export default function CheikhAdminLayout({ children }: { children: React.ReactN
           </div>
         </div>
 
-        <nav aria-label="Rubriques" className="max-w-5xl mx-auto grid grid-cols-4 gap-1 px-4 pt-3">
+        <nav data-tour="adm-rubriques" aria-label="Rubriques" className="max-w-5xl mx-auto grid grid-cols-4 gap-1 px-4 pt-3">
           {groups.map((g) => {
             const active = g.key === activeGroup.key;
             return (
@@ -141,6 +143,7 @@ export default function CheikhAdminLayout({ children }: { children: React.ReactN
       </header>
 
       <main className="flex-1 max-w-5xl w-full mx-auto px-4 pt-5">{children}</main>
+      <AdminTour isAr={isAr} ready={!!zid} />
     </div>
   );
 }

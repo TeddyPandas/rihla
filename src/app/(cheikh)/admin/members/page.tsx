@@ -116,7 +116,7 @@ export default function CheikhMembersPage() {
 
   return (
     <div className="space-y-6">
-      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-5">
+      <section data-tour="adm-members-add" className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-5">
         <h2 className="font-display text-xl font-bold text-[var(--accent-primary)] mb-4">
           {isAr ? 'إضافة عضو جديد للمجموعة' : 'Ajouter un membre au groupe'}
         </h2>
