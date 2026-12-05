@@ -1,5 +1,6 @@
 'use client';
 
+import { NameSearch, nameMatch } from '@/components/admin/name-search';
 import React, { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useAppShell } from '@/components/providers/app-shell-provider';
@@ -23,6 +24,7 @@ export default function CheikhMembersPage() {
   const isAr = lang === 'ar';
 
   const [members, setMembers] = useState<MemberRow[]>([]);
+  const [q, setQ] = useState('');
   const [loading, setLoading] = useState(true);
 
   const [country, setCountry] = useState<CountryCode>('SN');
@@ -213,12 +215,13 @@ export default function CheikhMembersPage() {
             {isAr ? `أعضاء المجموعة (${members.length})` : `Membres du groupe (${members.length})`}
           </h2>
         </div>
+        <div className="p-4 border-b border-[var(--border-subtle)]"><NameSearch value={q} onChange={setQ} isAr={isAr} /></div>
 
         {loading ? (
           <div className="p-6 text-sm text-[var(--text-secondary)]">Chargement...</div>
         ) : (
           <div className="divide-y divide-[var(--border-subtle)]">
-            {members.map((m) => (
+            {members.filter((m) => nameMatch(m, q)).map((m) => (
               <div key={m.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
                 <div>
                   <div className="font-semibold text-sm flex items-center gap-2">

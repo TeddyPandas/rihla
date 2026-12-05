@@ -22,6 +22,8 @@ function Media({ path, kind }: { path: string; kind: 'image' | 'audio' }) {
 
 export function MessagesView({ ziyaraId, isManager, isAr, myMemberId }: { ziyaraId: string; isManager: boolean; isAr: boolean; myMemberId: string | null }) {
   const [threads, setThreads] = useState<Thread[]>([]);
+  const [tq, setTq] = useState('');
+  const [onlyUnread, setOnlyUnread] = useState(false);
   const [managers, setManagers] = useState<Manager[]>([]);
   const [members, setMembers] = useState<{ id: string; name: string }[]>([]);
   const [pick, setPick] = useState('');
@@ -245,9 +247,20 @@ export function MessagesView({ ziyaraId, isManager, isAr, myMemberId }: { ziyara
         </section>
       )}
       <section className="space-y-2">
+        {isManager && threads.length > 0 && (
+          <div className="flex flex-wrap items-center gap-2">
+            <input type="search" value={tq} onChange={(e) => setTq(e.target.value)} placeholder={isAr ? 'بحث بالاسم…' : 'Rechercher un nom…'} className="flex-1 min-w-40 h-11 px-3 rounded-xl border-[1.5px] border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-base" />
+            <button type="button" onClick={() => setOnlyUnread(!onlyUnread)} className={`h-11 px-4 rounded-xl text-sm font-semibold border-[1.5px] ${onlyUnread ? 'bg-[var(--accent-primary)] text-[var(--text-on-accent)] border-[var(--accent-primary)]' : 'border-[var(--border-subtle)]'}`}>
+              {isAr ? 'غير المقروءة' : 'Non lus'} ({threads.filter((t) => t.unread > 0).length})
+            </button>
+          </div>
+        )}
         {threads.length === 0 ? (
           <div className={`${card} text-[var(--text-secondary)]`}>{isAr ? 'لا محادثات.' : 'Aucune conversation.'}</div>
-        ) : threads.map((t) => (
+        ) : [...threads]
+            .filter((t) => (!onlyUnread || t.unread > 0) && (!tq.trim() || (isManager ? t.member_name : t.manager_name).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(tq.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''))))
+            .sort((a, b) => (b.unread > 0 ? 1 : 0) - (a.unread > 0 ? 1 : 0) || (b.last_at ?? '').localeCompare(a.last_at ?? ''))
+            .map((t) => (
           <button key={t.id} type="button" onClick={() => setOpen(t.id)} className={`${card} w-full text-start flex items-center gap-3`}>
             <div className="min-w-0 flex-1">
               <div className="font-bold truncate">{isManager ? t.member_name : t.manager_name}{isManager && !t.mine ? <span className="ms-2 text-xs font-semibold text-[var(--accent-gold-text)]">👁 {t.manager_name}</span> : null}</div>

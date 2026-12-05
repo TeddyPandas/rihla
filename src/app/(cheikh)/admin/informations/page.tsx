@@ -1,5 +1,6 @@
 'use client';
 
+import { NameSearch, nameMatch } from '@/components/admin/name-search';
 import React, { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { getManagedZiyara } from '@/lib/ziyara/current';
@@ -34,6 +35,7 @@ export default function AdminInformationsPage() {
   const [bodyAr, setBodyAr] = useState('');
   const [dayDate, setDayDate] = useState('');
   const [members, setMembers] = useState<MemberOpt[]>([]);
+  const [iq, setIq] = useState('');
   const [restricted, setRestricted] = useState(false);
   const [recipients, setRecipients] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
@@ -144,9 +146,10 @@ export default function AdminInformationsPage() {
                 <input type="checkbox" className="h-5 w-5 mt-0.5 accent-[var(--accent-primary)]" checked={restricted} onChange={(e) => setRestricted(e.target.checked)} />
                 <span>{isAr ? 'معلومة خاصة: لأشخاص محددين فقط' : 'Information privée : visible seulement par les personnes choisies'}</span>
               </label>
+              {restricted && <NameSearch value={iq} onChange={setIq} isAr={isAr} />}
               {restricted && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-56 overflow-y-auto">
-                  {members.map((m) => (
+                  {members.filter((m) => nameMatch(m, iq)).map((m) => (
                     <label key={m.id} className="flex items-center gap-2.5 min-h-11 px-2 rounded-lg text-sm hover:bg-[var(--bg-surface)]">
                       <input type="checkbox" className="h-5 w-5 accent-[var(--accent-primary)]" checked={recipients.has(m.id)}
                         onChange={(e) => setRecipients((prev) => { const n = new Set(prev); if (e.target.checked) n.add(m.id); else n.delete(m.id); return n; })} />

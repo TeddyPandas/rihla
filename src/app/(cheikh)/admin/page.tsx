@@ -1,10 +1,14 @@
 'use client';
 
+import { fetchAll } from '@/lib/supabase/fetch-all';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { QuranDashCard } from '@/components/admin/quran-dash-card';
+import { NameSearch, nameMatch } from '@/components/admin/name-search';
 import { createClient } from '@/lib/supabase/client';
 import { getManagedZiyara, pickMemberRow } from '@/lib/ziyara/current';
 import { useAppShell } from '@/components/providers/app-shell-provider';
+import { getFesCurrentTime, getFesPrayerTimes, getFesTodayDate } from '@/lib/prayer/fes-schedule';
 
 type DashboardView = 'overview' | 'by_zikr' | 'by_member' | 'by_day' | 'stay_total';
 
@@ -20,6 +24,7 @@ interface ZikrItem {
   name_fr: string;
   name_ar: string;
   scope: 'daily' | 'stay';
+  slot_plan: { slot: string; qty: number }[] | null;
 }
 
 interface GoalItem {
@@ -62,6 +67,7 @@ export default function CheikhRealtimeDashboard() {
   const [lastRefresh, setLastRefresh] = useState<Date>(new Date());
 
   const [view, setView] = useState<DashboardView>('overview');
+  const [pq, setPq] = useState('');
   const [filterDay, setFilterDay] = useState<string>('ALL');
   const [filterZikr, setFilterZikr] = useState<string>('ALL');
   const [filterMember, setFilterMember] = useState<string>('ALL');
@@ -83,13 +89,15 @@ export default function CheikhRealtimeDashboard() {
         .select('id, full_name, phone_e164, last_synced_at')
         .eq('ziyara_id', zData.id)
         .order('created_at'),
-      supabase.from('zikr_definitions').select('id, name_fr, name_ar, scope').eq('ziyara_id', zData.id).order('sort_order'),
-      supabase.from('member_goals').select('id, member_id, zikr_id, target_date, initial_target, adjusted_delta').eq('ziyara_id', zData.id),
-      supabase
+      supabase.from('zikr_definitions').select('id, name_fr, name_ar, scope, slot_plan').eq('ziyara_id', zData.id).order('sort_order'),
+      fetchAll((a, b) => supabase.from('member_goals').select('id, member_id, zikr_id, target_date, initial_target, adjusted_delta').eq('ziyara_id', zData.id).order('id').range(a, b)),
+      fetchAll((a, b) => supabase
         .from('zikr_entries')
         .select('id, member_id, zikr_id, entry_date, source, quantity, status, created_at_client, cancel_reason')
         .eq('ziyara_id', zData.id)
-        .order('created_at_client', { ascending: false }),
+        .order('created_at_client', { ascending: false })
+        .order('id')
+        .range(a, b)),
       supabase.from('common_pots').select('id, zikr_id, target_date, allocated_quantity').eq('ziyara_id', zData.id),
     ]);
 
@@ -188,48 +196,78 @@ export default function CheikhRealtimeDashboard() {
     };
   }, [goals, entries, pots, filterDay, filterZikr, filterMember]);
 
-  const lateList = useMemo(() => {
-    const rows: {
-      member: MemberItem;
-      zikr: ZikrItem;
-      target: number;
-      done: number;
-      remaining: number;
-    }[] = [];
-
+  // Retards détaillés : une ligne par membre, zikr, jour et créneau (si le zikr a un plan « après chaque prière »).
+  // Les créneaux se remplissent dans l'ordre (Fajr, puis Dhuhr…), comme sur la carte du membre.
+  type LateRow = { member: MemberItem; zikr: ZikrItem; date: string | null; slot: string | null; remaining: number; overdue: boolean };
+  const lateRows = useMemo(() => {
+    const today = getFesTodayDate();
+    const now = getFesCurrentTime();
+    const slotTime = (date: string, slot: string): string => {
+      const pt = getFesPrayerTimes(date) as unknown as Record<string, string>;
+      if (slot === 'morning') return pt.sunrise;
+      if (slot === 'night' || slot === 'isha') return pt.isha;
+      if (slot === 'anytime') return '23:59';
+      return pt[slot] ?? '23:59';
+    };
+    // Un créneau est en retard une fois la prière SUIVANTE passée (on a le temps de faire son zikr après la prière).
+    const ORDER = ['morning', 'fajr', 'dhuhr', 'asr', 'maghrib', 'isha', 'night', 'anytime'];
+    const deadline = (date: string, slot: string): string => {
+      const i = ORDER.indexOf(slot);
+      const next = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'].find((x) => ORDER.indexOf(x) > i);
+      return next ? slotTime(date, next) : '23:59';
+    };
+    const rows: LateRow[] = [];
     for (const m of members) {
+      if (filterMember !== 'ALL' && m.id !== filterMember) continue;
       for (const z of zikrs) {
         if (filterZikr !== 'ALL' && z.id !== filterZikr) continue;
-        if (filterMember !== 'ALL' && m.id !== filterMember) continue;
-
-        const mGoals = goals.filter(
-          (g) =>
-            g.member_id === m.id &&
-            g.zikr_id === z.id &&
-            (filterDay === 'ALL' || g.target_date === null || g.target_date === filterDay)
-        );
-        const target = mGoals.reduce((a, g) => a + Math.max(0, g.initial_target + g.adjusted_delta), 0);
-        if (target === 0) continue;
-
-        const done = entries
-          .filter(
-            (e) =>
-              e.member_id === m.id &&
-              e.zikr_id === z.id &&
-              e.source === 'personal' &&
-              e.status === 'active' &&
-              (filterDay === 'ALL' || z.scope === 'stay' || e.entry_date === filterDay)
-          )
-          .reduce((a, e) => a + e.quantity, 0);
-
-        const remaining = Math.max(0, target - done);
-        if (remaining > 0) {
-          rows.push({ member: m, zikr: z, target, done, remaining });
+        const mg = goals.filter((g) => g.member_id === m.id && g.zikr_id === z.id);
+        const dated = new Set(mg.filter((g) => g.target_date).map((g) => g.target_date as string));
+        for (const g of mg) {
+          if (filterDay !== 'ALL' && g.target_date !== null && g.target_date !== filterDay) continue;
+          const target = Math.max(0, g.initial_target + g.adjusted_delta);
+          if (target <= 0) continue;
+          const done = entries
+            .filter((e) => e.member_id === m.id && e.zikr_id === z.id && e.source === 'personal' && e.status === 'active' &&
+              (g.target_date === null ? !dated.has(e.entry_date) : e.entry_date === g.target_date))
+            .reduce((a, e) => a + e.quantity, 0);
+          if (done >= target) continue;
+          const d = g.target_date;
+          const plan = z.slot_plan && z.slot_plan.length > 0 && d ? z.slot_plan : null;
+          if (!plan || !d) {
+            rows.push({ member: m, zikr: z, date: d, slot: null, remaining: target - done, overdue: d !== null && d < today });
+            continue;
+          }
+          const sum = plan.reduce((a, p) => a + p.qty, 0) || 1;
+          let left = target, doneLeft = done;
+          plan.forEach((p, i) => {
+            const last = i === plan.length - 1;
+            const t = last ? left : Math.min(left, Math.floor((target * p.qty) / sum));
+            left -= t;
+            const dn = last ? Math.max(0, doneLeft) : Math.min(t, doneLeft);
+            doneLeft -= dn;
+            const dd: string = d;
+            if (t - dn > 0) rows.push({ member: m, zikr: z, date: dd, slot: p.slot, remaining: t - dn, overdue: dd < today || (dd === today && now >= deadline(dd, p.slot)) });
+          });
         }
       }
     }
-    return rows.sort((a, b) => b.remaining - a.remaining);
+    const ord = (r: LateRow) => `${r.date ?? '9999'}|${String(ORDER.indexOf(r.slot ?? 'anytime')).padStart(2, '0')}`;
+    rows.sort((a, b) => ord(a).localeCompare(ord(b)));
+    const groupBy = (list: LateRow[]) => {
+      const map = new Map<string, { member: MemberItem; rows: LateRow[]; total: number }>();
+      for (const r of list) {
+        const gr = map.get(r.member.id) ?? { member: r.member, rows: [], total: 0 };
+        gr.rows.push(r); gr.total += r.remaining; map.set(r.member.id, gr);
+      }
+      return [...map.values()].sort((a, b) => b.total - a.total);
+    };
+    return {
+      late: groupBy(rows.filter((r) => r.overdue)),
+      todo: groupBy(rows.filter((r) => !r.overdue && (r.date === today || r.date === null))),
+    };
   }, [members, zikrs, goals, entries, filterDay, filterZikr, filterMember]);
+  const lateList = lateRows.late;
 
   async function handleSubmitCorrection(e: React.FormEvent) {
     e.preventDefault();
@@ -253,6 +291,37 @@ export default function CheikhRealtimeDashboard() {
       setSavingCorrection(false);
     }
   }
+
+  const SLOT_FR: Record<string, string> = { morning: 'matin', fajr: 'après Fajr', dhuhr: 'après Dhuhr', asr: 'après Asr', maghrib: 'après Maghrib', isha: 'après Isha', night: 'la nuit', anytime: 'dans la journée' };
+  const SLOT_AR: Record<string, string> = { morning: 'الصباح', fajr: 'بعد الفجر', dhuhr: 'بعد الظهر', asr: 'بعد العصر', maghrib: 'بعد المغرب', isha: 'بعد العشاء', night: 'الليل', anytime: 'خلال اليوم' };
+  const dayLabel = (d: string | null) => d === null ? (isAr ? 'الزيارة' : 'séjour')
+    : new Date(d + 'T12:00:00Z').toLocaleDateString(isAr ? 'ar-u-nu-latn' : 'fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' });
+  const lateGroup = (gr: { member: MemberItem; rows: { zikr: ZikrItem; date: string | null; slot: string | null; remaining: number }[]; total: number }, tone: 'late' | 'todo') => (
+    <details key={`${tone}-${gr.member.id}-${filterMember}`} open={filterMember !== 'ALL'} className="group rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
+      <summary className="list-none cursor-pointer select-none min-h-12 px-3 flex items-center gap-2 [&::-webkit-details-marker]:hidden">
+        <span aria-hidden="true" className="text-[var(--text-secondary)] transition-transform group-open:rotate-90">›</span>
+        <span className="font-semibold flex-1 min-w-0 truncate">{gr.member.full_name || gr.member.phone_e164}</span>
+        <span className="text-xs text-[var(--text-secondary)] tabular-nums">{gr.rows.length} {isAr ? 'سطر' : gr.rows.length > 1 ? 'lignes' : 'ligne'}</span>
+        <span className={`text-sm font-bold tabular-nums ${tone === 'late' ? 'text-[var(--status-late)]' : 'text-[var(--text-secondary)]'}`}>−{gr.total.toLocaleString('fr-FR')}</span>
+      </summary>
+      <ul className="px-3 pb-2 divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)]">
+        {gr.rows.map((r, i) => (
+          <li key={i} className="py-2 flex items-center gap-2 text-sm">
+            <span className="min-w-0 flex-1">
+              <span className="font-semibold tabular-nums">{dayLabel(r.date)}</span>
+              <span className="text-[var(--text-secondary)]"> · </span>
+              <span className="font-medium">{isAr ? r.zikr.name_ar : r.zikr.name_fr}</span>
+              <span className="text-[var(--text-secondary)]"> · {(isAr ? SLOT_AR : SLOT_FR)[r.slot ?? 'anytime']}</span>
+            </span>
+            <span className={`font-bold tabular-nums ${tone === 'late' ? 'text-[var(--status-late)]' : ''}`}>{r.remaining.toLocaleString('fr-FR')}</span>
+            {tone === 'late' && (
+              <Link href={`/admin/redistribute?member=${gr.member.id}&zikr=${r.zikr.id}${r.date ? `&day=${r.date}` : ''}&qty=${r.remaining}`} className="h-9 px-2.5 rounded-lg border-[1.5px] border-[var(--accent-primary)] text-[var(--accent-primary)] text-xs font-semibold flex items-center">{isAr ? 'إسناد' : 'Réattribuer'}</Link>
+            )}
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
 
   return (
     <div className="space-y-6">
@@ -426,9 +495,11 @@ export default function CheikhRealtimeDashboard() {
           <h2 className="font-display text-lg font-bold">
             {isAr ? 'التقدم الفردي للأعضاء وحالة المزامنة' : 'Progression individuelle & dernière synchronisation'}
           </h2>
+          <p className="text-xs text-[var(--text-secondary)]">{isAr ? 'الأكثر تأخرًا أولًا.' : 'Les plus en retard d’abord.'}</p>
+          <NameSearch value={pq} onChange={setPq} isAr={isAr} />
           <div className="divide-y divide-[var(--border-subtle)]">
             {members
-              .filter((m) => filterMember === 'ALL' || m.id === filterMember)
+              .filter((m) => (filterMember === 'ALL' || m.id === filterMember) && nameMatch(m, pq))
               .map((m) => {
                 const mGoals = goals.filter(
                   (g) =>
@@ -449,7 +520,10 @@ export default function CheikhRealtimeDashboard() {
                   .reduce((a, e) => a + e.quantity, 0);
                 const rem = Math.max(0, target - done);
                 const pct = target > 0 ? Math.min(100, Math.round((done / target) * 100)) : 100;
-
+                return { m, target, done, rem, pct };
+              })
+              .sort((x, y) => x.pct - y.pct || y.rem - x.rem)
+              .map(({ m, target, done, rem, pct }) => {
                 return (
                   <div key={m.id} className="py-3 flex flex-wrap items-center justify-between gap-2 tabular-nums">
                     <div>
@@ -482,43 +556,33 @@ export default function CheikhRealtimeDashboard() {
         </section>
       )}
 
-      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4 space-y-3">
-        <div className="flex items-center justify-between">
-          <h2 className="font-display text-lg font-bold text-[var(--status-late)]">
-            {isAr ? `المتأخرون (${lateList.length})` : `Membres n'ayant pas terminé (${lateList.length})`}
-          </h2>
-          {lateList.length > 0 && (
-            <Link
-              href="/admin/redistribute"
-              className="h-9 px-3 rounded-xl bg-[var(--accent-primary)] text-[var(--text-on-accent)] text-xs font-semibold flex items-center"
-            >
-              {isAr ? 'إعادة التوزيع ←' : 'Redistribuer →'}
-            </Link>
-          )}
-        </div>
+      <QuranDashCard isAr={isAr} />
 
+      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4 space-y-3">
+        <div className="flex items-center justify-between gap-2">
+          <h2 className="font-display text-lg font-bold text-[var(--status-late)]">
+            {isAr ? `المتأخرون (${lateList.length})` : `Membres en retard (${lateList.length})`}
+          </h2>
+          <Link href="/admin/redistribute" className="h-9 px-3 rounded-xl bg-[var(--accent-primary)] text-[var(--text-on-accent)] text-xs font-semibold flex items-center">
+            {isAr ? 'إعادة التوزيع ←' : 'Redistribuer →'}
+          </Link>
+        </div>
         {lateList.length === 0 ? (
-          <p className="text-sm text-[var(--text-secondary)]">
-            {isAr ? 'جميع الأعضاء أتموا أهدافهم.' : 'Tous les objectifs filtrés sont terminés.'}
-          </p>
+          <p className="text-sm text-[var(--text-secondary)]">{isAr ? 'لا تأخير.' : 'Aucun retard pour les filtres choisis.'}</p>
         ) : (
-          <div className="divide-y divide-[var(--border-subtle)]">
-            {lateList.slice(0, 15).map((row) => (
-              <div
-                key={`${row.member.id}-${row.zikr.id}`}
-                className="py-2.5 flex items-center justify-between gap-2 text-sm tabular-nums"
-              >
-                <div>
-                  <span className="font-semibold">{row.member.full_name || row.member.phone_e164}</span>
-                  <span className="text-xs text-[var(--text-secondary)] mx-2">•</span>
-                  <span className="text-xs font-medium">{isAr ? row.zikr.name_ar : row.zikr.name_fr}</span>
-                </div>
-                <span className="font-bold text-[var(--status-late)]">
-                  -{row.remaining.toLocaleString()}
-                </span>
-              </div>
-            ))}
+          <div className="space-y-2">
+            {lateList.map((gr) => lateGroup(gr, 'late'))}
           </div>
+        )}
+        {lateRows.todo.length > 0 && (
+          <details className="rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3">
+            <summary className="cursor-pointer text-sm font-semibold min-h-9 flex items-center">
+              {isAr ? `ما بقي لليوم (${lateRows.todo.reduce((a, g) => a + g.rows.length, 0)})` : `À faire aujourd’hui, pas encore en retard (${lateRows.todo.reduce((a, g) => a + g.rows.length, 0)})`}
+            </summary>
+            <div className="space-y-3 pt-2">
+              {lateRows.todo.map((gr) => lateGroup(gr, 'todo'))}
+            </div>
+          </details>
         )}
       </section>
 

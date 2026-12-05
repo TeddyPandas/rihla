@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -10,7 +10,7 @@ import {
   cancelZikrEntryOfflineFirst,
 } from '@/lib/offline/sync-engine';
 import { syncLog } from '@/lib/offline/sync-state';
-import { getFesTodayDate, getFesPrayerTimes } from '@/lib/prayer/fes-schedule';
+import { getFesCurrentTime, getFesTodayDate, getFesPrayerTimes } from '@/lib/prayer/fes-schedule';
 import { useAppShell } from '@/components/providers/app-shell-provider';
 import { CounterSheet } from '@/components/member/counter-sheet';
 import { useBadgeCounts } from '@/lib/badges/use-badges';
@@ -26,6 +26,8 @@ interface CardView {
   pct: number;
   groupSummary?: LocalGroupSummary;
 }
+
+const PRAYER_IDX: Record<string, number> = { morning: 0, fajr: 1, dhuhr: 2, asr: 3, maghrib: 4, isha: 5, night: 6 };
 
 const SLOT_ORDER: TimeSlot[] = [
   'morning',
@@ -181,6 +183,42 @@ export default function MemberProgramPage() {
     })).filter((g) => g.items.length > 0);
   }, [zikrCards]);
 
+  // Retard par jour (jours passés et créneaux déjà dépassés aujourd'hui), avec le même découpage par créneau que les cartes.
+  const lateByDay = useMemo(() => {
+    const pt = getFesPrayerTimes(fesToday) as unknown as Record<string, string>;
+    const now = getFesCurrentTime();
+    let curIdx = -1;
+    for (const sl of ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha']) if (pt[sl] && now >= pt[sl]) curIdx = PRAYER_IDX[sl];
+    const out = new Map<string, number>();
+    for (const d of stayDates) {
+      if (d > fesToday) continue;
+      let n = 0;
+      for (const z of zikrDefs) {
+        if (z.scope === 'stay') continue;
+        const target = goals.filter((g) => g.zikrId === z.id && g.targetDate === d).reduce((a, g) => a + Math.max(0, g.initialTarget + g.adjustedDelta), 0);
+        if (target <= 0) continue;
+        const done = entries.filter((e) => e.zikrId === z.id && e.source === 'personal' && e.status === 'active' && e.entryDate === d).reduce((a, e) => a + e.quantity, 0);
+        if (done >= target) continue;
+        const plan = z.slotPlan;
+        if (!plan || plan.length === 0) { if (d < fesToday) n++; continue; }
+        const sum = plan.reduce((a, p) => a + p.qty, 0) || 1;
+        let left = target, doneLeft = done;
+        plan.forEach((p, i) => {
+          const last = i === plan.length - 1;
+          const t = last ? left : Math.min(left, Math.floor((target * p.qty) / sum));
+          left -= t;
+          const dn = last ? Math.max(0, doneLeft) : Math.min(t, doneLeft);
+          doneLeft -= dn;
+          if (t - dn > 0 && (d < fesToday || (PRAYER_IDX[p.slot] ?? 9) < curIdx)) n++;
+        });
+      }
+      if (n > 0) out.set(d, n);
+    }
+    return out;
+  }, [stayDates, fesToday, zikrDefs, goals, entries]);
+  const lateToday = lateByDay.get(fesToday) ?? 0;
+  const lateDaysBefore = [...lateByDay.keys()].filter((d) => d < fesToday);
+
   const todayEntries = useMemo(() => {
     return entries
       .filter((e) => e.entryDate === selectedDate && e.source === 'personal')
@@ -244,6 +282,98 @@ export default function MemberProgramPage() {
   const locale = isAr ? 'ar-u-nu-latn' : 'fr-FR';
   const nf = (n: number) => n.toLocaleString(locale);
 
+  // Une carte de zikr (cliquable pour ouvrir le compteur).
+  const renderCard = (card: CardView) => {
+              const { zikr, effectiveTarget, donePersonal, remaining, pct, groupSummary: gs } = card;
+              const completed = remaining === 0;
+              const started = donePersonal > 0;
+              const late = !completed && (selectedDate < fesToday || (selectedDate === fesToday && card.slot !== 'anytime' && slotPhase(card.slot) === 'late'));
+              const badge = completed
+                ? { cls: 'bg-[var(--status-ok-soft)] text-[var(--status-ok)]', label: isAr ? 'مكتمل' : 'Fait' }
+                : late
+                ? { cls: 'bg-[var(--status-late)] text-white', label: isAr ? 'متأخر' : 'En retard' }
+                : started
+                ? { cls: 'bg-[var(--status-offline-soft)] text-[var(--status-offline)]', label: isAr ? 'جارٍ' : 'En cours' }
+                : { cls: 'bg-[var(--bg-surface)] text-[var(--text-secondary)]', label: isAr ? 'لم يبدأ' : 'Pas commencé' };
+              return (
+                <button
+                  key={card.key}
+                  type="button"
+                  data-tour={card.key === tourKey ? 'zikr-card' : undefined}
+                  onClick={() => setActiveCard(card)}
+                  className={`w-full text-start rounded-2xl border-[1.5px] bg-[var(--bg-elevated)] p-4 space-y-3 transition-colors ${
+                    late ? 'border-[var(--status-late)] border-2' : started && !completed ? 'border-[var(--accent-gold)]' : 'border-[var(--border-subtle)]'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-base font-semibold">{isAr ? zikr.nameAr : zikr.nameFr}</div>
+                      {zikr.arabicText && (
+                        <p lang="ar" dir="rtl" className="font-arabic-script text-xl leading-relaxed text-[var(--accent-gold-text)] mt-0.5">
+                          {zikr.arabicText}
+                        </p>
+                      )}
+                      <div className="mt-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--accent-primary)]">
+                        {zikr.slotPlan?.length ? (isAr ? 'حصتي لهذا الوقت' : 'Ma part pour ce créneau') : zikr.scope === 'stay' ? (isAr ? 'حصتي للزيارة' : 'Ma part du séjour') : (isAr ? 'حصتي اليوم' : 'Ma part du jour')}
+                      </div>
+                      <div className="tabular-nums flex items-baseline gap-2 flex-wrap">
+                        <span className="text-[28px] leading-tight font-bold">{nf(donePersonal)}</span>
+                        <span className="text-lg font-semibold text-[var(--text-secondary)]">{isAr ? `من ${nf(effectiveTarget)}` : `sur ${nf(effectiveTarget)}`}</span>
+                        {!completed && (
+                          <span className="text-sm font-semibold text-[var(--accent-gold-text)]">
+                            {isAr ? `المتبقي ${nf(remaining)}` : `reste ${nf(remaining)}`}
+                          </span>
+                        )}
+                        {donePersonal > effectiveTarget && (
+                          <span className="text-sm font-semibold text-[var(--status-ok)]">
+                            {isAr ? `+${nf(donePersonal - effectiveTarget)} زيادة` : `+${nf(donePersonal - effectiveTarget)} en plus`}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                    <span className={`shrink-0 px-3 py-1 rounded-full text-xs font-semibold ${badge.cls}`}>{badge.label}</span>
+                  </div>
+                  <div className="h-3 rounded-full bg-[var(--bg-surface)] overflow-hidden">
+                    <div
+                      className="h-full rounded-full transition-all duration-300"
+                      style={{ width: `${pct}%`, backgroundColor: completed ? 'var(--status-ok)' : 'var(--accent-gold)' }}
+                    />
+                  </div>
+                </button>
+              );
+  };
+
+  // Créneau en cours (aujourd'hui) : la dernière prière passée. Il est affiché en premier.
+  const nowSlot = useMemo(() => {
+    if (selectedDate !== fesToday) return null;
+    const now = getFesCurrentTime();
+    let cur: TimeSlot | null = null;
+    for (const sl of ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'] as TimeSlot[]) {
+      const tm = (prayerTimes as unknown as Record<string, string>)[sl];
+      if (tm && now >= tm) cur = sl;
+    }
+    return cur;
+  }, [selectedDate, fesToday, prayerTimes]);
+  // Ordre d'affichage : Maintenant → Dans la journée → En retard → Plus tard → créneaux entièrement faits.
+  const slotPhase = useCallback((slot: TimeSlot): 'now' | 'free' | 'late' | 'later' => {
+    if (slot === 'anytime') return 'free';
+    if (slot === nowSlot) return 'now';
+    if (selectedDate < fesToday) return 'late';
+    if (selectedDate > fesToday) return 'later';
+    const cur = nowSlot ? PRAYER_IDX[nowSlot] : 0;
+    return (PRAYER_IDX[slot] ?? 9) < cur ? 'late' : 'later';
+  }, [nowSlot, selectedDate, fesToday]); // eslint-disable-line react-hooks/exhaustive-deps
+  const orderedSlots = useMemo(() => {
+    const rank = { now: 0, free: 1, late: 2, later: 3 } as const;
+    const allDone = (g: { items: CardView[] }) => g.items.every((c) => c.remaining === 0);
+    return [...groupedBySlot].sort((a, b) =>
+      (allDone(a) ? 1 : 0) - (allDone(b) ? 1 : 0) ||
+      rank[slotPhase(a.slot)] - rank[slotPhase(b.slot)] ||
+      SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot));
+  }, [groupedBySlot, slotPhase]);
+  // Cible du guide : la première carte encore à faire.
+  const tourKey = (orderedSlots.flatMap((g) => g.items).find((c) => c.remaining > 0) ?? orderedSlots[0]?.items[0])?.key;
+
   return (
     <div className="space-y-5 pb-6">
       {saveError && (
@@ -296,7 +426,25 @@ export default function MemberProgramPage() {
         </Link>
       </div>
 
-      <MapCard ziyaraId={profile?.ziyaraId} isAr={isAr} />
+      {(lateToday > 0 || lateDaysBefore.length > 0) && (
+        <button
+          type="button"
+          onClick={() => { const d = lateDaysBefore[0] ?? fesToday; setPickedDate(d); }}
+          className="w-full min-h-14 rounded-2xl bg-[var(--status-late-soft)] border-[1.5px] border-[var(--status-late)] px-4 py-2.5 flex items-center gap-3 text-start"
+        >
+          <span aria-hidden="true" className="text-xl">⚠</span>
+          <span className="flex-1 text-[15px] leading-snug">
+            <span className="block font-bold text-[var(--status-late)]">{isAr ? 'لديك تأخير' : 'Vous avez du retard'}</span>
+            <span className="block text-sm">
+              {[
+                lateToday > 0 ? (isAr ? `${lateToday} اليوم` : `${lateToday} créneau${lateToday > 1 ? 'x' : ''} aujourd’hui`) : null,
+                lateDaysBefore.length > 0 ? (isAr ? `${lateDaysBefore.length} يوم سابق` : `${lateDaysBefore.length} jour${lateDaysBefore.length > 1 ? 's' : ''} précédent${lateDaysBefore.length > 1 ? 's' : ''}`) : null,
+              ].filter(Boolean).join(' · ')}
+            </span>
+          </span>
+          <span className="text-sm font-semibold text-[var(--status-late)] whitespace-nowrap">{isAr ? 'عرض' : 'Voir'} ›</span>
+        </button>
+      )}
 
       <Link
         data-tour="notifs"
@@ -313,7 +461,7 @@ export default function MemberProgramPage() {
         <span aria-hidden="true" className="text-[var(--text-secondary)]">›</span>
       </Link>
 
-      <div data-tour="days" className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+      <div data-tour="days" className="flex gap-2 overflow-x-auto pt-1.5 pe-1.5 pb-1 no-scrollbar">
         {stayDates.map((d, idx) => {
           const active = d === selectedDate;
           return (
@@ -322,12 +470,13 @@ export default function MemberProgramPage() {
               type="button"
               onClick={() => setPickedDate(d)}
               aria-pressed={active}
-              className={`shrink-0 h-14 px-4 rounded-xl border-[1.5px] text-xs font-semibold tabular-nums transition-colors ${
+              className={`relative shrink-0 h-14 px-4 rounded-xl border-[1.5px] text-xs font-semibold tabular-nums transition-colors ${
                 active
                   ? 'border-[var(--accent-primary)] bg-[var(--accent-primary)] text-[var(--text-on-accent)]'
                   : 'border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)]'
               }`}
             >
+              {lateByDay.has(d) && <span aria-label={isAr ? 'متأخر' : 'en retard'} className="absolute -top-1 -end-1 h-3.5 w-3.5 rounded-full bg-[var(--status-late)] ring-2 ring-[var(--bg-canvas)]" />}
               <div>{isAr ? `اليوم ${idx + 1}` : `Jour ${idx + 1}`}</div>
               <div className="opacity-80">{d.slice(5)}</div>
             </button>
@@ -335,103 +484,59 @@ export default function MemberProgramPage() {
         })}
       </div>
 
-      <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4">
-        <div className="flex items-center justify-between mb-2.5">
-          <span className="text-sm font-semibold text-[var(--accent-gold-text)]">
-            {isAr ? 'مواقيت الصلاة • فاس' : 'Horaires de prière • Fès'}
-          </span>
-        </div>
-        <div className="grid grid-cols-5 gap-1.5 text-center tabular-nums">
-          {[
-            { label: isAr ? 'الفجر' : 'Fajr', time: prayerTimes.fajr },
-            { label: isAr ? 'الظهر' : 'Dhuhr', time: prayerTimes.dhuhr },
-            { label: isAr ? 'العصر' : 'Asr', time: prayerTimes.asr },
-            { label: isAr ? 'المغرب' : 'Maghrib', time: prayerTimes.maghrib },
-            { label: isAr ? 'العشاء' : 'Isha', time: prayerTimes.isha },
-          ].map((p) => (
-            <div key={p.label} className="rounded-xl bg-[var(--bg-surface)] py-2 px-1">
-              <div className="text-[11px] text-[var(--text-secondary)]">{p.label}</div>
-              <div className="text-sm font-bold mt-0.5">{p.time}</div>
+      <section aria-label={isAr ? 'مواقيت الصلاة' : 'Horaires de prière'} className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2.5">
+        <div className="text-xs font-semibold text-[var(--accent-gold-text)] mb-1">{isAr ? 'مواقيت الصلاة • فاس' : 'Horaires de prière • Fès'}</div>
+        <div className="flex justify-between gap-1 text-center tabular-nums">
+          {([
+            ['fajr', isAr ? 'الفجر' : 'Fajr', prayerTimes.fajr],
+            ['dhuhr', isAr ? 'الظهر' : 'Dhuhr', prayerTimes.dhuhr],
+            ['asr', isAr ? 'العصر' : 'Asr', prayerTimes.asr],
+            ['maghrib', isAr ? 'المغرب' : 'Maghrib', prayerTimes.maghrib],
+            ['isha', isAr ? 'العشاء' : 'Isha', prayerTimes.isha],
+          ] as const).map(([k, label, time]) => (
+            <div key={k} className={`flex-1 rounded-lg py-1 ${nowSlot === k ? 'bg-[var(--accent-primary)] text-[var(--text-on-accent)]' : ''}`}>
+              <div className="text-[11px] opacity-80">{label}</div>
+              <div className="text-sm font-bold">{time}</div>
             </div>
           ))}
         </div>
       </section>
+
 
       {groupedBySlot.length === 0 ? (
         <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-6 text-center text-base text-[var(--text-secondary)]">
           {isAr ? 'لا توجد أذكار مبرمجة لهذا اليوم بعد.' : 'Aucun objectif de zikr configuré pour cette journée.'}
         </div>
       ) : (
-        groupedBySlot.map(({ slot, items }) => (
-          <section key={slot} className="space-y-3">
-            <h2 className="text-sm font-semibold text-[var(--text-secondary)] px-1">{t.slots[slot]}</h2>
-            {items.map((card) => {
-              const { zikr, effectiveTarget, donePersonal, remaining, pct, groupSummary: gs } = card;
-              const completed = remaining === 0;
-              const started = donePersonal > 0;
-              const badge = completed
-                ? { cls: 'bg-[var(--status-ok-soft)] text-[var(--status-ok)]', label: isAr ? 'مكتمل' : 'Fait' }
-                : started
-                ? { cls: 'bg-[var(--status-offline-soft)] text-[var(--status-offline)]', label: isAr ? 'جارٍ' : 'En cours' }
-                : { cls: 'bg-[var(--bg-surface)] text-[var(--text-secondary)]', label: isAr ? 'لم يبدأ' : 'Pas commencé' };
-              return (
-                <button
-                  key={card.key}
-                  type="button"
-                  data-tour={card.key === groupedBySlot[0]?.items[0]?.key ? 'zikr-card' : undefined}
-                  onClick={() => setActiveCard(card)}
-                  className={`w-full text-start rounded-2xl border-[1.5px] bg-[var(--bg-elevated)] p-4 space-y-3 transition-colors ${
-                    started && !completed ? 'border-[var(--accent-gold)]' : 'border-[var(--border-subtle)]'
-                  }`}
-                >
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <div className="text-base font-semibold">{isAr ? zikr.nameAr : zikr.nameFr}</div>
-                      {zikr.arabicText && (
-                        <p lang="ar" dir="rtl" className="font-arabic-script text-xl leading-relaxed text-[var(--accent-gold-text)] mt-0.5">
-                          {zikr.arabicText}
-                        </p>
-                      )}
-                      <div className="mt-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--accent-primary)]">
-                        {zikr.slotPlan?.length ? (isAr ? 'حصتي لهذا الوقت' : 'Ma part pour ce créneau') : zikr.scope === 'stay' ? (isAr ? 'حصتي للزيارة' : 'Ma part du séjour') : (isAr ? 'حصتي اليوم' : 'Ma part du jour')}
-                      </div>
-                      <div className="tabular-nums flex items-baseline gap-2 flex-wrap">
-                        <span className="text-[28px] leading-tight font-bold">{nf(donePersonal)}</span>
-                        <span className="text-lg font-semibold text-[var(--text-secondary)]">{isAr ? `من ${nf(effectiveTarget)}` : `sur ${nf(effectiveTarget)}`}</span>
-                        {!completed && (
-                          <span className="text-sm font-semibold text-[var(--accent-gold-text)]">
-                            {isAr ? `المتبقي ${nf(remaining)}` : `reste ${nf(remaining)}`}
-                          </span>
-                        )}
-                        {donePersonal > effectiveTarget && (
-                          <span className="text-sm font-semibold text-[var(--status-ok)]">
-                            {isAr ? `+${nf(donePersonal - effectiveTarget)} زيادة` : `+${nf(donePersonal - effectiveTarget)} en plus`}
-                          </span>
-                        )}
-                      </div>
-                    </div>
-                    <span className={`shrink-0 px-3 py-1 rounded-full text-xs font-semibold ${badge.cls}`}>{badge.label}</span>
-                  </div>
-                  <div className="h-3 rounded-full bg-[var(--bg-surface)] overflow-hidden">
-                    <div
-                      className="h-full rounded-full transition-all duration-300"
-                      style={{ width: `${pct}%`, backgroundColor: completed ? 'var(--status-ok)' : 'var(--accent-gold)' }}
-                    />
-                  </div>
-                  {gs && (
-                    <div className="flex items-center justify-between text-[11px] text-[var(--text-secondary)] tabular-nums opacity-80">
-                      <span>{zikr.scope === 'stay' ? (isAr ? 'المجموعة (كل الزيارة)' : 'Groupe (tout le séjour)') : (isAr ? 'المجموعة (الزيارة كاملة)' : 'Groupe (séjour entier)')}</span>
-                      <span dir="ltr">
-                        {nf(gs.totalDonePersonal + gs.totalDonePot)} / {nf(gs.totalInitialTarget)}
-                      </span>
-                    </div>
-                  )}
-                </button>
-              );
-            })}
-          </section>
-        ))
+        orderedSlots.map(({ slot, items }) => {
+          const pending = items.filter((c) => c.remaining > 0);
+          const done = items.filter((c) => c.remaining === 0);
+          const isNow = slot === nowSlot;
+          return (
+            <section key={slot} className="space-y-3">
+              <h2 className="text-sm font-semibold text-[var(--text-secondary)] px-1 flex items-center gap-2">
+                {isNow && <span className="px-2 py-0.5 rounded-full bg-[var(--accent-primary)] text-[var(--text-on-accent)] text-xs">{isAr ? 'الآن' : 'Maintenant'}</span>}
+                {!isNow && pending.length > 0 && slotPhase(slot) === 'late' && <span className="px-2 py-0.5 rounded-full bg-[var(--status-late-soft)] text-[var(--status-late)] text-xs">{isAr ? 'متأخر' : 'En retard'}</span>}
+                {!isNow && pending.length > 0 && slotPhase(slot) === 'later' && selectedDate === fesToday && <span className="px-2 py-0.5 rounded-full bg-[var(--bg-surface)] text-xs">{isAr ? 'لاحقًا' : 'Plus tard'}</span>}
+                {t.slots[slot]}
+              </h2>
+              {pending.map((card) => renderCard(card))}
+              {done.length > 0 && (
+                <details className="group rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
+                  <summary className="list-none cursor-pointer min-h-12 px-4 flex items-center gap-2 text-sm font-semibold text-[var(--status-ok)] [&::-webkit-details-marker]:hidden">
+                    <span aria-hidden="true">✓</span>
+                    <span className="flex-1">{isAr ? `${done.length} مكتمل` : `${done.length} terminé${done.length > 1 ? 's' : ''}${pending.length === 0 ? ' · tout est fait' : ''}`}</span>
+                    <span aria-hidden="true" className="text-[var(--text-secondary)] transition-transform group-open:rotate-90">›</span>
+                  </summary>
+                  <div className="p-2 pt-0 space-y-2">{done.map((card) => renderCard(card))}</div>
+                </details>
+              )}
+            </section>
+          );
+        })
       )}
+
+      <MapCard ziyaraId={profile?.ziyaraId} isAr={isAr} />
 
       {(() => {
         const groupOnly = baseCards.filter((c) => c.effectiveTarget === 0 && c.groupSummary && c.groupSummary.totalInitialTarget > 0);

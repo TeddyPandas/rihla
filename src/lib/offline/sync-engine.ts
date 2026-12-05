@@ -1,4 +1,5 @@
 import { offlineDb, type LocalEntry } from './db';
+import { fetchAll } from '@/lib/supabase/fetch-all';
 import { createClient } from '@/lib/supabase/client';
 import { setSyncState, syncLog } from './sync-state';
 
@@ -195,8 +196,8 @@ export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
     const [defsRes, goalsRes, entriesRes, summaryRes, quranRes, quranSetRes] = await withTimeout(
       Promise.all([
         supabase.from('zikr_definitions').select('*').eq('ziyara_id', ziyaraId).order('sort_order'),
-        supabase.from('member_goals').select('*').eq('ziyara_id', ziyaraId),
-        supabase.from('zikr_entries').select('*').eq('ziyara_id', ziyaraId),
+        fetchAll((a, b) => supabase.from('member_goals').select('*').eq('ziyara_id', ziyaraId).order('id').range(a, b)),
+        fetchAll((a, b) => supabase.from('zikr_entries').select('*').eq('ziyara_id', ziyaraId).order('id').range(a, b)),
         supabase.rpc('get_group_zikr_summary', { p_ziyara_id: ziyaraId }),
         supabase.from('quran_juz').select('id, cycle, juz, assigned_by, done_at').eq('ziyara_id', ziyaraId),
         supabase.from('quran_settings').select('*').eq('ziyara_id', ziyaraId).maybeSingle(),
