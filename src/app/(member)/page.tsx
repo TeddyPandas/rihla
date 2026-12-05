@@ -253,7 +253,7 @@ export default function MemberProgramPage() {
         </div>
       )}
       <div className="grid grid-cols-2 gap-3">
-        <section className="rounded-[20px] bg-[var(--hero-bg)] text-[var(--hero-text)] p-4 flex flex-col justify-between gap-2 min-h-[116px]">
+        <section data-tour="progress" className="rounded-[20px] bg-[var(--hero-bg)] text-[var(--hero-text)] p-4 flex flex-col justify-between gap-2 min-h-[116px]">
           <div className="text-sm font-semibold text-[var(--hero-accent)]">
             {isAr ? 'تقدمي' : 'Ma progression'}
           </div>
@@ -277,6 +277,7 @@ export default function MemberProgramPage() {
           </div>
         </section>
         <Link
+          data-tour="infos"
           href="/informations"
           className="rounded-[20px] border-2 border-[var(--accent-gold)] bg-[var(--bg-elevated)] p-4 flex flex-col justify-between gap-2 min-h-[116px]"
         >
@@ -298,6 +299,7 @@ export default function MemberProgramPage() {
       <MapCard ziyaraId={profile?.ziyaraId} isAr={isAr} />
 
       <Link
+        data-tour="notifs"
         href="/notifications"
         className="min-h-14 rounded-2xl border-[1.5px] border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 flex items-center gap-3"
       >
@@ -311,7 +313,7 @@ export default function MemberProgramPage() {
         <span aria-hidden="true" className="text-[var(--text-secondary)]">›</span>
       </Link>
 
-      <div className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
+      <div data-tour="days" className="flex gap-2 overflow-x-auto pb-1 no-scrollbar">
         {stayDates.map((d, idx) => {
           const active = d === selectedDate;
           return (
@@ -376,6 +378,7 @@ export default function MemberProgramPage() {
                 <button
                   key={card.key}
                   type="button"
+                  data-tour={card.key === groupedBySlot[0]?.items[0]?.key ? 'zikr-card' : undefined}
                   onClick={() => setActiveCard(card)}
                   className={`w-full text-start rounded-2xl border-[1.5px] bg-[var(--bg-elevated)] p-4 space-y-3 transition-colors ${
                     started && !completed ? 'border-[var(--accent-gold)]' : 'border-[var(--border-subtle)]'

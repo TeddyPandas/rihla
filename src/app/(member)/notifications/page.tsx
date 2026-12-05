@@ -163,7 +163,7 @@ export default function MemberNotificationsAndRemindersPage() {
   return (
     <div className="space-y-6 pb-6">
       {pushState !== 'unsupported' && (
-        <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4 flex items-center justify-between gap-3">
+        <section data-tour="push" className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4 flex items-center justify-between gap-3">
           <div className="text-sm">
             <div className="font-semibold">{isAr ? 'إشعارات الهاتف' : 'Notifications sur ce téléphone'}</div>
             <div className="text-xs text-[var(--text-secondary)]">
