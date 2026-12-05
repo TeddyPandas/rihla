@@ -1,5 +1,7 @@
 'use client';
 
+import { NameSearch, nameMatch } from '@/components/admin/name-search';
+import { fetchAll } from '@/lib/supabase/fetch-all';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useAppShell } from '@/components/providers/app-shell-provider';
@@ -15,6 +17,7 @@ export default function RemindersPage() {
   const [ziyaraId, setZiyaraId] = useState<string | null>(null);
   const [members, setMembers] = useState<M[]>([]);
   const [lateIds, setLateIds] = useState<Set<string>>(new Set());
+  const [rq, setRq] = useState('');
   const [sel, setSel] = useState<Set<string>>(new Set());
   const [titleFr, setTitleFr] = useState('Rappel');
   const [bodyFr, setBodyFr] = useState('');
@@ -30,8 +33,8 @@ export default function RemindersPage() {
     const today = new Date().toISOString().slice(0, 10);
     const [m, g, e] = await Promise.all([
       supabase.from('group_members').select('id, full_name, phone_e164, role').eq('ziyara_id', z.id).order('created_at'),
-      supabase.from('member_goals').select('member_id, zikr_id, target_date, initial_target, adjusted_delta').eq('ziyara_id', z.id).lt('target_date', today),
-      supabase.from('zikr_entries').select('member_id, zikr_id, entry_date, quantity').eq('ziyara_id', z.id).eq('status', 'active').eq('source', 'personal'),
+      fetchAll((a, b) => supabase.from('member_goals').select('member_id, zikr_id, target_date, initial_target, adjusted_delta').eq('ziyara_id', z.id).lt('target_date', today).order('id').range(a, b)),
+      fetchAll((a, b) => supabase.from('zikr_entries').select('member_id, zikr_id, entry_date, quantity').eq('ziyara_id', z.id).eq('status', 'active').eq('source', 'personal').order('id').range(a, b)),
     ]);
     const mem = (m.data ?? []) as M[];
     setMembers(mem);
@@ -111,8 +114,9 @@ export default function RemindersPage() {
               <button type="button" className="text-[var(--text-secondary)]" onClick={() => setSel(new Set())}>{isAr ? 'لا أحد' : 'Aucun'}</button>
             </span>
           </div>
+          <div className="mb-2"><NameSearch value={rq} onChange={setRq} isAr={isAr} /></div>
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-72 overflow-y-auto">
-            {recipients.map((m) => (
+            {recipients.filter((m) => nameMatch(m, rq)).map((m) => (
               <label key={m.id} className="flex items-center gap-3 min-h-12 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm">
                 <input type="checkbox" className="h-5 w-5 accent-[var(--accent-primary)]" checked={sel.has(m.id)} onChange={() => toggle(m.id)} />
                 <span className="flex-1">{m.full_name || m.phone_e164}</span>

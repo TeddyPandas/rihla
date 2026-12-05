@@ -1,5 +1,6 @@
 'use client';
 
+import { NameSearch, nameMatch } from '@/components/admin/name-search';
 import React, { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { getManagedZiyara, pickMemberRow } from '@/lib/ziyara/current';
@@ -58,6 +59,7 @@ export default function CheikhZikrConfigPage() {
   const [total, setTotal] = useState('');
   const [asgPlan, setAsgPlan] = useState<SlotPlan>([]);
   const [asgCarry, setAsgCarry] = useState(true);
+  const [mq, setMq] = useState('');
   const [selectedMembers, setSelectedMembers] = useState<Set<string>>(new Set());
   const [distributing, setDistributing] = useState(false);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
@@ -386,12 +388,13 @@ export default function CheikhZikrConfigPage() {
             <div className="flex items-center justify-between mb-2">
               <span className="text-xs font-semibold text-[var(--text-secondary)]">{isAr ? 'المشاركون' : 'Participants'} ({selectedMembers.size}/{members.length})</span>
               <span className="flex gap-3 text-xs font-semibold">
-                <button type="button" className="text-[var(--accent-primary)]" onClick={() => setSelectedMembers(new Set(members.map((m) => m.id)))}>{isAr ? 'الكل' : 'Tous'}</button>
+                <button type="button" className="text-[var(--accent-primary)]" onClick={() => setSelectedMembers((prev) => new Set([...prev, ...members.filter((m) => nameMatch(m, mq)).map((m) => m.id)]))}>{isAr ? 'الكل' : mq ? 'Tous les résultats' : 'Tous'}</button>
                 <button type="button" className="text-[var(--text-secondary)]" onClick={() => setSelectedMembers(new Set())}>{isAr ? 'لا أحد' : 'Aucun'}</button>
               </span>
             </div>
+            <div className="mb-2"><NameSearch value={mq} onChange={setMq} isAr={isAr} /></div>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-64 overflow-y-auto">
-              {members.map((m) => (
+              {members.filter((m) => nameMatch(m, mq)).map((m) => (
                 <label key={m.id} className="flex items-center gap-3 min-h-12 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm">
                   <input type="checkbox" checked={selectedMembers.has(m.id)} onChange={() => toggleMember(m.id)} className="w-5 h-5 accent-[var(--accent-primary)]" />
                   <span>{m.full_name || m.phone_e164}</span>

@@ -1,8 +1,10 @@
 'use client';
 
+import { fetchAll } from '@/lib/supabase/fetch-all';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { QuranDashCard } from '@/components/admin/quran-dash-card';
+import { NameSearch, nameMatch } from '@/components/admin/name-search';
 import { createClient } from '@/lib/supabase/client';
 import { getManagedZiyara, pickMemberRow } from '@/lib/ziyara/current';
 import { useAppShell } from '@/components/providers/app-shell-provider';
@@ -65,6 +67,7 @@ export default function CheikhRealtimeDashboard() {
   const [lastRefresh, setLastRefresh] = useState<Date>(new Date());
 
   const [view, setView] = useState<DashboardView>('overview');
+  const [pq, setPq] = useState('');
   const [filterDay, setFilterDay] = useState<string>('ALL');
   const [filterZikr, setFilterZikr] = useState<string>('ALL');
   const [filterMember, setFilterMember] = useState<string>('ALL');
@@ -87,12 +90,14 @@ export default function CheikhRealtimeDashboard() {
         .eq('ziyara_id', zData.id)
         .order('created_at'),
       supabase.from('zikr_definitions').select('id, name_fr, name_ar, scope, slot_plan').eq('ziyara_id', zData.id).order('sort_order'),
-      supabase.from('member_goals').select('id, member_id, zikr_id, target_date, initial_target, adjusted_delta').eq('ziyara_id', zData.id),
-      supabase
+      fetchAll((a, b) => supabase.from('member_goals').select('id, member_id, zikr_id, target_date, initial_target, adjusted_delta').eq('ziyara_id', zData.id).order('id').range(a, b)),
+      fetchAll((a, b) => supabase
         .from('zikr_entries')
         .select('id, member_id, zikr_id, entry_date, source, quantity, status, created_at_client, cancel_reason')
         .eq('ziyara_id', zData.id)
-        .order('created_at_client', { ascending: false }),
+        .order('created_at_client', { ascending: false })
+        .order('id')
+        .range(a, b)),
       supabase.from('common_pots').select('id, zikr_id, target_date, allocated_quantity').eq('ziyara_id', zData.id),
     ]);
 
@@ -490,9 +495,11 @@ export default function CheikhRealtimeDashboard() {
           <h2 className="font-display text-lg font-bold">
             {isAr ? 'التقدم الفردي للأعضاء وحالة المزامنة' : 'Progression individuelle & dernière synchronisation'}
           </h2>
+          <p className="text-xs text-[var(--text-secondary)]">{isAr ? 'الأكثر تأخرًا أولًا.' : 'Les plus en retard d’abord.'}</p>
+          <NameSearch value={pq} onChange={setPq} isAr={isAr} />
           <div className="divide-y divide-[var(--border-subtle)]">
             {members
-              .filter((m) => filterMember === 'ALL' || m.id === filterMember)
+              .filter((m) => (filterMember === 'ALL' || m.id === filterMember) && nameMatch(m, pq))
               .map((m) => {
                 const mGoals = goals.filter(
                   (g) =>
@@ -513,7 +520,10 @@ export default function CheikhRealtimeDashboard() {
                   .reduce((a, e) => a + e.quantity, 0);
                 const rem = Math.max(0, target - done);
                 const pct = target > 0 ? Math.min(100, Math.round((done / target) * 100)) : 100;
-
+                return { m, target, done, rem, pct };
+              })
+              .sort((x, y) => x.pct - y.pct || y.rem - x.rem)
+              .map(({ m, target, done, rem, pct }) => {
                 return (
                   <div key={m.id} className="py-3 flex flex-wrap items-center justify-between gap-2 tabular-nums">
                     <div>

@@ -132,8 +132,11 @@ export default function VoyagePage() {
 
   async function resetData() {
     if (!orig) return;
-    const word = window.prompt(isAr ? 'اكتب «مسح» للتأكيد' : 'Tapez EFFACER pour confirmer la suppression des données de ce voyage :');
-    if (!word || !['effacer', 'مسح'].includes(word.trim().toLowerCase())) return;
+    const word = window.prompt(isAr ? `للتأكيد، اكتب اسم الرحلة كما هو:\n${orig.title_fr}` : `Action irréversible. Pour confirmer, tapez exactement le nom du voyage :\n${orig.title_fr}`);
+    if (!word || word.trim() !== orig.title_fr.trim()) {
+      if (word) window.alert(isAr ? 'الاسم غير مطابق، لم يُحذف شيء.' : 'Le nom ne correspond pas : rien n’a été effacé.');
+      return;
+    }
     setBusy(true);
     const { data, error } = await createClient().rpc('reset_ziyara_data', { p_ziyara_id: orig.id });
     setBusy(false);
@@ -285,8 +288,8 @@ export default function VoyagePage() {
         </div>
       </form>
 
-      <section className="rounded-2xl border border-[var(--status-late)]/40 bg-[var(--bg-elevated)] p-5 space-y-3">
-        <h3 className="text-lg font-semibold">{isAr ? 'مسح بيانات الاختبار' : 'Effacer les données de test'}</h3>
+      <details className="rounded-2xl border border-[var(--status-late)]/40 bg-[var(--bg-elevated)] p-5 space-y-3">
+        <summary className="cursor-pointer text-base font-semibold text-[var(--status-late)] min-h-11 flex items-center">{isAr ? 'منطقة حساسة: مسح بيانات الاختبار' : 'Zone sensible : effacer les données de test'}</summary>
         <p className="text-sm text-[var(--text-secondary)]">
           {isAr
             ? 'يحذف كل التسجيلات والأهداف وإعادة التوزيع والاحتياطي والإشعارات لهذه الرحلة. تبقى الأذكار والأعضاء.'
@@ -295,7 +298,7 @@ export default function VoyagePage() {
         <button type="button" onClick={resetData} disabled={busy} className="h-12 px-6 rounded-xl border-[1.5px] border-[var(--status-late)] text-[var(--status-late)] font-semibold disabled:opacity-50">
           {isAr ? 'مسح بيانات هذه الرحلة' : 'Effacer les données de ce voyage'}
         </button>
-      </section>
+      </details>
 
       <form onSubmit={createVoyage} className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-5 grid grid-cols-1 sm:grid-cols-2 gap-4">
         <h3 className="sm:col-span-2 text-lg font-semibold">{isAr ? 'رحلة جديدة' : 'Nouveau voyage'}</h3>

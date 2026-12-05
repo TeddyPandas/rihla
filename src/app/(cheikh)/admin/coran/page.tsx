@@ -19,6 +19,7 @@ export default function AdminQuranPage() {
   const [cycle, setCycle] = useState(1);
   const [grid, setGrid] = useState<JuzRow[]>([]);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [pick, setPick] = useState<number | null>(null);
 
   const loadGrid = useCallback(async (zid: string, c: number) => {
     const { data, error } = await createClient().rpc('quran_cycle_state', { p_ziyara_id: zid, p_cycle: c });
@@ -118,12 +119,30 @@ export default function AdminQuranPage() {
         </div>
         <div className="grid grid-cols-6 sm:grid-cols-10 gap-1.5">
           {grid.map((g) => (
-            <div key={g.juz} title={name(g.member_id)} className={`rounded-lg p-1 text-center leading-tight ${tile(g)}`}>
+            <button key={g.juz} type="button" onClick={() => setPick(pick === g.juz ? null : g.juz)} title={name(g.member_id)} className={`rounded-lg p-1 text-center leading-tight min-h-11 ${tile(g)} ${pick === g.juz ? 'ring-2 ring-[var(--accent-primary)] ring-offset-1' : ''}`}>
               <div className="text-sm font-bold tabular-nums">{g.juz}</div>
               <div className="text-[10px] truncate">{g.member_id ? name(g.member_id).split(' ')[0] : (isAr ? 'حرّ' : 'libre')}</div>
-            </div>
+            </button>
           ))}
         </div>
+        {pick !== null && (() => {
+          const g = grid.find((x) => x.juz === pick);
+          if (!g) return null;
+          return (
+            <div className="rounded-xl border-[1.5px] border-[var(--accent-primary)] bg-[var(--bg-canvas)] p-3 space-y-2">
+              <div className="flex items-center gap-2">
+                <span className="font-bold flex-1">{isAr ? `الجزء ${g.juz}` : `Juz ${g.juz}`} · <span className="font-normal text-[var(--text-secondary)]">{g.member_id ? `${name(g.member_id)}${g.done ? (isAr ? ' · منجز' : ' · terminé ✓') : ''}` : (isAr ? 'حرّ' : 'libre')}</span></span>
+                <button type="button" onClick={() => setPick(null)} aria-label={isAr ? 'إغلاق' : 'Fermer'} className="h-9 w-9 rounded-full border border-[var(--border-subtle)]">×</button>
+              </div>
+              <select className={`${inp} w-full`} value={g.member_id ?? ''} onChange={async (e) => { await assign(g.juz, e.target.value); setPick(null); }} aria-label={`Juz ${g.juz}`}>
+                <option value="">{isAr ? '— حرّ —' : '— libre (personne) —'}</option>
+                {members.map((m) => <option key={m.id} value={m.id}>{m.full_name || m.phone_e164}</option>)}
+              </select>
+              {g.done && <p className="text-xs text-[var(--text-secondary)]">{isAr ? 'تغيير الشخص يلغي «منجز».' : 'Changer de personne remet ce juz à « à lire ».'}</p>}
+            </div>
+          );
+        })()}
+        <p className="text-xs text-[var(--text-secondary)]">{isAr ? 'المس جزءًا لتغيير صاحبه.' : 'Touchez un juz pour choisir ou changer la personne.'}</p>
         <div className="flex flex-wrap gap-2 text-xs">
           <span className="px-2 py-1 rounded bg-[var(--status-ok)] text-white">{isAr ? 'منجز' : 'Terminé'}</span>
           <span className="px-2 py-1 rounded bg-[var(--accent-gold-soft)] text-[var(--accent-gold-text)]">{isAr ? 'قيد القراءة' : 'À lire'}</span>
@@ -169,6 +188,8 @@ export default function AdminQuranPage() {
         <h2 className="text-lg font-bold">{isAr ? 'إسناد الأجزاء' : 'Attribution des juz'}</h2>
         <div className="text-sm text-[var(--text-secondary)] tabular-nums">{isAr ? `${assignedCount} مُسند · ${doneCount} منجز من 30` : `${assignedCount} attribués · ${doneCount} terminés sur 30`}</div>
         <button type="button" onClick={autoDistribute} className="h-12 px-5 rounded-xl border-[1.5px] border-[var(--accent-primary)] text-[var(--accent-primary)] font-semibold">{isAr ? 'توزيع تلقائي للأجزاء الحرّة' : 'Répartir automatiquement les juz libres'}</button>
+        <details>
+          <summary className="cursor-pointer text-sm font-semibold min-h-11 flex items-center">{isAr ? 'القائمة الكاملة للإسناد' : 'Liste complète des 30 juz'}</summary>
         <ul className="divide-y divide-[var(--border-subtle)]">
           {grid.map((g) => (
             <li key={g.juz} className="py-2 flex items-center gap-3">
@@ -181,6 +202,7 @@ export default function AdminQuranPage() {
             </li>
           ))}
         </ul>
+        </details>
       </section>
     </div>
   );

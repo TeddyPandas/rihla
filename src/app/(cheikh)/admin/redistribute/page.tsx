@@ -1,10 +1,12 @@
 'use client';
 
+import { fetchAll } from '@/lib/supabase/fetch-all';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { getManagedZiyara, pickMemberRow } from '@/lib/ziyara/current';
 import { useAppShell } from '@/components/providers/app-shell-provider';
 import { listDays } from '@/lib/distribution';
+import { NameSearch, nameMatch } from '@/components/admin/name-search';
 
 interface MemberItem { id: string; full_name: string | null; phone_e164: string }
 interface ZikrItem { id: string; name_fr: string; name_ar: string }
@@ -34,7 +36,10 @@ export default function CheikhRedistributePage() {
 
   const [zikrId, setZikrId] = useState('');
   const [fromMembers, setFromMembers] = useState<Set<string>>(new Set());
-  const [sel, setSel] = useState<Set<string>>(new Set()); // cases reprises : `${membre}|${jour}`
+  const [sel, setSel] = useState<Set<string>>(new Set());
+  const [mq, setMq] = useState('');
+  const [rq, setRq] = useState('');
+  const [showAll, setShowAll] = useState(false); // cases reprises : `${membre}|${jour}`
   const [takeStr, setTakeStr] = useState(''); // vide = tout le reste sélectionné
   const [recipients, setRecipients] = useState<Set<string>>(new Set());
   const [mode, setMode] = useState<'equal' | 'custom'>('equal');
@@ -61,8 +66,8 @@ export default function CheikhRedistributePage() {
     const [mRes, zRes, gRes, eRes, hRes] = await Promise.all([
       supabase.from('group_members').select('id, full_name, phone_e164').eq('ziyara_id', zData.id).order('created_at'),
       supabase.from('zikr_definitions').select('id, name_fr, name_ar').eq('ziyara_id', zData.id).order('sort_order'),
-      supabase.from('member_goals').select('id, member_id, zikr_id, target_date, initial_target, adjusted_delta').eq('ziyara_id', zData.id),
-      supabase.from('zikr_entries').select('member_id, zikr_id, entry_date, source, quantity').eq('ziyara_id', zData.id).eq('status', 'active'),
+      fetchAll((a, b) => supabase.from('member_goals').select('id, member_id, zikr_id, target_date, initial_target, adjusted_delta').eq('ziyara_id', zData.id).order('id').range(a, b)),
+      fetchAll((a, b) => supabase.from('zikr_entries').select('member_id, zikr_id, entry_date, source, quantity').eq('ziyara_id', zData.id).eq('status', 'active').order('id').range(a, b)),
       supabase.from('goal_redistributions')
         .select('id, zikr_id, target_date, from_member_id, to_member_id, mode, quantity, status, created_at')
         .eq('ziyara_id', zData.id).neq('mode', 'carryover').order('created_at', { ascending: false }).limit(40),
@@ -106,7 +111,10 @@ export default function CheikhRedistributePage() {
 
   const hasStay = useMemo(() => [...cells.values()].some((c) => c.goal.target_date === null), [cells]);
   const columns = useMemo(() => [...days, ...(hasStay ? [STAY] : [])], [days, hasStay]);
-  const shownMembers = members.filter((m) => fromMembers.has(m.id));
+  // Par défaut, seuls les membres qui ont du retard sur ce zikr sont listés (lisible avec 30–40 personnes).
+  const hasLate = (id: string) => columns.some((c) => c !== STAY && c < today && (cells.get(`${id}|${c}`)?.remaining ?? 0) > 0);
+  const hasSel = (id: string) => [...sel].some((k) => k.startsWith(id + '|'));
+  const shownMembers = members.filter((m) => fromMembers.has(m.id) && nameMatch(m, mq) && (showAll || fromMembers.size === 1 || hasLate(m.id) || hasSel(m.id)));
   const colRemaining = (col: string) => shownMembers.reduce((a, m) => a + (cells.get(`${m.id}|${col}`)?.remaining ?? 0), 0);
 
   const isLate = (col: string) => col !== STAY && col < today;
@@ -246,16 +254,6 @@ export default function CheikhRedistributePage() {
   };
   const chk = 'h-5 w-5 accent-[var(--accent-primary)]';
   const zname = (id: string) => { const z = zikrs.find((x) => x.id === id); return z ? (isAr ? z.name_ar : z.name_fr) : '—'; };
-  const MemberList = ({ value, onChange }: { value: Set<string>; onChange: (s: Set<string>) => void }) => (
-    <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 max-h-48 overflow-y-auto">
-      {members.map((m) => (
-        <label key={m.id} className="flex items-center gap-3 min-h-11 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm">
-          <input type="checkbox" className={chk} checked={value.has(m.id)} onChange={() => onChange(toggle(value, m.id))} />
-          {m.full_name || m.phone_e164}
-        </label>
-      ))}
-    </div>
-  );
 
   return (
     <div className="space-y-6">
@@ -274,15 +272,19 @@ export default function CheikhRedistributePage() {
             {zikrs.map((z) => <option key={z.id} value={z.id}>{isAr ? z.name_ar : z.name_fr}</option>)}
           </select>
         </div>
-        <div>
-          <div className="flex items-center justify-between mb-2">
-            <span className="text-sm font-semibold text-[var(--text-secondary)]">{isAr ? 'الأعضاء' : 'Membres concernés'} ({fromMembers.size}/{members.length})</span>
-            <span className="flex gap-3 text-sm font-semibold">
-              <button type="button" className="text-[var(--accent-primary)]" onClick={() => setFromMembers(new Set(members.map((m) => m.id)))}>{isAr ? 'الكل' : 'Tous'}</button>
-              <button type="button" className="text-[var(--text-secondary)]" onClick={() => setFromMembers(new Set())}>{isAr ? 'لا أحد' : 'Aucun'}</button>
-            </span>
+        <div className="space-y-2">
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex gap-1 bg-[var(--bg-surface)] p-1 rounded-xl">
+              <button type="button" onClick={() => setShowAll(false)} className={`h-10 px-4 rounded-lg text-sm font-semibold ${!showAll ? 'bg-[var(--accent-primary)] text-[var(--text-on-accent)]' : ''}`}>{isAr ? 'المتأخرون' : 'Membres en retard'}</button>
+              <button type="button" onClick={() => setShowAll(true)} className={`h-10 px-4 rounded-lg text-sm font-semibold ${showAll ? 'bg-[var(--accent-primary)] text-[var(--text-on-accent)]' : ''}`}>{isAr ? 'الكل' : 'Tous les membres'}</button>
+            </div>
+            {fromMembers.size < members.length && (
+              <button type="button" onClick={() => setFromMembers(new Set(members.map((m) => m.id)))} className="h-10 px-3 rounded-xl border border-[var(--border-subtle)] text-sm font-semibold">
+                {isAr ? 'إزالة التصفية' : `Filtré sur ${members.filter((m) => fromMembers.has(m.id)).map((m) => m.full_name || m.phone_e164).join(', ')} · ✕`}
+              </button>
+            )}
           </div>
-          <MemberList value={fromMembers} onChange={setFromMembers} />
+          <NameSearch value={mq} onChange={setMq} isAr={isAr} />
         </div>
       </section>
 
@@ -303,7 +305,7 @@ export default function CheikhRedistributePage() {
           <span className="px-2 py-1 rounded bg-[var(--bg-surface)]">{isAr ? 'لم يبدأ' : 'À venir'}</span>
         </div>
         {shownMembers.length === 0 ? (
-          <p className="text-sm text-[var(--text-secondary)] py-4">{isAr ? 'اختر عضوًا.' : 'Sélectionnez au moins un membre.'}</p>
+          <p className="text-sm text-[var(--text-secondary)] py-4">{isAr ? 'لا أحد متأخر في هذا الذكر.' : showAll || mq ? 'Aucun membre ne correspond.' : 'Personne n’est en retard sur ce zikr. Choisissez « Tous les membres » pour reprendre autre chose.'}</p>
         ) : (
           <div className="overflow-x-auto pb-1">
             <table className="text-sm tabular-nums border-separate border-spacing-1 min-w-full">
@@ -367,8 +369,9 @@ export default function CheikhRedistributePage() {
               <button type="button" className="text-[var(--text-secondary)]" onClick={() => setRecipients(new Set())}>{isAr ? 'لا أحد' : 'Aucun'}</button>
             </span>
           </div>
+          <div className="mb-2"><NameSearch value={rq} onChange={setRq} isAr={isAr} /></div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 max-h-56 overflow-y-auto">
-            {members.map((m) => {
+            {members.filter((m) => nameMatch(m, rq) || recipients.has(m.id)).map((m) => {
               const src = sourceIds.has(m.id);
               return (
                 <label key={m.id} className={`flex items-center gap-3 min-h-11 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm ${src ? 'opacity-40' : ''}`}>

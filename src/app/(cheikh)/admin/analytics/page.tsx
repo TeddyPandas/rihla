@@ -1,5 +1,6 @@
 'use client';
 
+import { fetchAll } from '@/lib/supabase/fetch-all';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { getManagedZiyara, pickMemberRow } from '@/lib/ziyara/current';
@@ -7,6 +8,7 @@ import { useAppShell } from '@/components/providers/app-shell-provider';
 import { listDays } from '@/lib/distribution';
 import { BarChart, Donut, HBars, Heatmap, Kpi, Legend, LineChart } from '@/components/admin/charts';
 import { QuranStats } from '@/components/admin/quran-stats';
+import Link from 'next/link';
 
 interface ZikrDef { id: string; name_fr: string; name_ar: string }
 interface MemberRow { id: string; full_name: string | null; phone_e164: string }
@@ -32,6 +34,7 @@ export default function CheikhAnalyticsPage() {
   const [zikrFilter, setZikrFilter] = useState('ALL');
   const [loaded, setLoaded] = useState(false);
   const [view, setView] = useState<'zikr' | 'coran'>('zikr');
+  const [allRank, setAllRank] = useState(false);
   const [zy, setZy] = useState<{ id: string; start_date: string; end_date: string } | null>(null);
 
   const load = useCallback(async () => {
@@ -43,8 +46,8 @@ export default function CheikhAnalyticsPage() {
     const [d, m, g, e, p] = await Promise.all([
       supabase.from('zikr_definitions').select('id, name_fr, name_ar').eq('ziyara_id', z.id).order('sort_order'),
       supabase.from('group_members').select('id, full_name, phone_e164').eq('ziyara_id', z.id),
-      supabase.from('member_goals').select('member_id, zikr_id, target_date, initial_target, adjusted_delta').eq('ziyara_id', z.id),
-      supabase.from('zikr_entries').select('zikr_id, entry_date, source, quantity, member_id').eq('ziyara_id', z.id).eq('status', 'active'),
+      fetchAll((a, b) => supabase.from('member_goals').select('member_id, zikr_id, target_date, initial_target, adjusted_delta').eq('ziyara_id', z.id).order('id').range(a, b)),
+      fetchAll((a, b) => supabase.from('zikr_entries').select('zikr_id, entry_date, source, quantity, member_id').eq('ziyara_id', z.id).eq('status', 'active').order('id').range(a, b)),
       supabase.from('common_pots').select('zikr_id, allocated_quantity').eq('ziyara_id', z.id),
     ]);
     setZikrs((d.data ?? []) as ZikrDef[]);
@@ -181,7 +184,23 @@ export default function CheikhAnalyticsPage() {
         </div>
         <div className={card}>
           <h3 className="text-lg font-semibold">{isAr ? 'ترتيب الأعضاء' : 'Classement des membres'}</h3>
-          <HBars rows={sortedMembers.slice(0, 12).map((x) => ({ label: x.name, value: x.done, max: Math.max(1, x.target), right: `${nf(x.done)} / ${nf(x.target)}`, color: x.late > 0 ? C.late : C.pri }))} />
+          {(() => {
+            const row = (x: (typeof sortedMembers)[number]) => ({ label: x.name, value: x.done, max: Math.max(1, x.target), right: `${nf(x.done)} / ${nf(x.target)}`, color: x.late > 0 ? C.late : C.pri });
+            const many = sortedMembers.length > 20 && !allRank;
+            return (
+              <>
+                {many && <div className="text-xs font-semibold text-[var(--text-secondary)]">{isAr ? 'الأوائل' : 'Les 10 premiers'}</div>}
+                <HBars rows={(many ? sortedMembers.slice(0, 10) : sortedMembers).map(row)} />
+                {many && <div className="text-xs font-semibold text-[var(--text-secondary)] pt-2">{isAr ? 'الأواخر' : 'Les 10 derniers'}</div>}
+                {many && <HBars rows={sortedMembers.slice(-10).map(row)} />}
+                {sortedMembers.length > 20 && (
+                  <button type="button" onClick={() => setAllRank(!allRank)} className="h-10 px-4 rounded-xl border-[1.5px] border-[var(--border-subtle)] text-sm font-semibold">
+                    {allRank ? (isAr ? 'عرض أقل' : 'Réduire') : (isAr ? `عرض الكل (${sortedMembers.length})` : `Voir tout (${sortedMembers.length})`)}
+                  </button>
+                )}
+              </>
+            );
+          })()}
         </div>
       </section>
 
@@ -193,10 +212,11 @@ export default function CheikhAnalyticsPage() {
       </section>
 
       {lateMembers.length > 0 && (
-        <section className={card}>
-          <h3 className="text-lg font-semibold">{isAr ? 'المتأخرون' : 'Membres en retard'}</h3>
-          <HBars rows={[...lateMembers].sort((a, b) => b.late - a.late).map((x) => ({ label: x.name, value: x.late, max: Math.max(...lateMembers.map((y) => y.late)), right: nf(x.late), color: C.late }))} />
-        </section>
+        <Link href="/admin" className={`${card} flex items-center gap-3`}>
+          <span className="flex-1"><span className="font-semibold text-[var(--status-late)]">{isAr ? `${lateMembers.length} متأخرون` : `${lateMembers.length} membre(s) en retard`}</span>
+            <span className="block text-sm text-[var(--text-secondary)]">{isAr ? 'التفاصيل وإعادة الإسناد في لوحة المتابعة' : 'Détail par jour et réattribution dans le Tableau de bord'}</span></span>
+          <span aria-hidden="true">›</span>
+        </Link>
       )}
       </>}
     </div>
