@@ -1,11 +1,15 @@
 'use client';
 
 import React, { useEffect, useState } from 'react';
+import { useUnreadMessages } from '@/lib/messages/use-unread';
+import { useNewBadges } from '@/lib/badges/use-badges';
 import Link from 'next/link';
 import { usePathname } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { offlineDb } from '@/lib/offline/db';
 import { flushOutboxAndPull } from '@/lib/offline/sync-engine';
+import { useSyncState } from '@/lib/offline/sync-state';
+import { SyncBadge } from '@/components/member/sync-badge';
 import { createClient } from '@/lib/supabase/client';
 import { getManagedZiyara, pickMemberRow } from '@/lib/ziyara/current';
 import { useAppShell } from '@/components/providers/app-shell-provider';
@@ -18,6 +22,9 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
 
   const profile = useLiveQuery(() => offlineDb.profile.toCollection().first(), []);
   const outboxCount = useLiveQuery(() => offlineDb.outbox.count(), []) ?? 0;
+  const syncState = useSyncState();
+  const syncingNow = syncing || syncState.phase === 'syncing';
+  const hasPending = outboxCount > 0;
 
   useEffect(() => {
     async function bootstrapProfile() {
@@ -81,13 +88,23 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
     return () => document.removeEventListener('visibilitychange', onVisible);
   }, [isOnline, profile?.ziyaraId]);
 
+  // Nouveaux essais automatiques : tant qu'il reste des saisies à envoyer et que le réseau est là,
+  // on retente peu après la reconnexion, puis toutes les 15 secondes.
+  useEffect(() => {
+    if (!profile?.ziyaraId || !isOnline || !hasPending) return;
+    const id = profile.ziyaraId;
+    const first = setTimeout(() => { void flushOutboxAndPull(id); }, 1500);
+    const iv = setInterval(() => { void flushOutboxAndPull(id); }, 15000);
+    return () => { clearTimeout(first); clearInterval(iv); };
+  }, [isOnline, hasPending, profile?.ziyaraId]);
+
   // Dès la première visite avec du réseau, on charge les pages principales pour
   // que le service worker les garde et qu'elles s'ouvrent ensuite hors ligne.
   useEffect(() => {
     if (!isOnline || !('serviceWorker' in navigator)) return;
     let cancelled = false;
     void navigator.serviceWorker.ready.then(async () => {
-      for (const path of ['/', '/pot', '/informations', '/historique', '/notifications', '/biographie', '/profil']) {
+      for (const path of ['/', '/pot', '/informations', '/historique', '/notifications', '/biographie', '/profil', '/coran', '/export', '/messages', '/carte']) {
         if (cancelled) return;
         try {
           await fetch(path, { credentials: 'include' });
@@ -100,6 +117,8 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
   }, [isOnline]);
 
   const [menuOpen, setMenuOpen] = useState(false);
+  const unreadMsgs = useUnreadMessages(profile?.ziyaraId);
+  const { coran: coranBadge, notifs: notifBadge } = useNewBadges(profile?.ziyaraId, pathname);
   useEffect(() => {
     setMenuOpen(false);
   }, [pathname]);
@@ -125,26 +144,31 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
     cal: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
     bell: '<path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15L6 17z"/><path d="M10 21a2 2 0 0 0 4 0"/>',
     user: '<circle cx="12" cy="8.5" r="4"/><path d="M4 21c1-4 4.2-6 8-6s7 2 8 6"/>',
+    chat: '<path d="M4 5h16a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 17h-8l-5 4v-4H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 5z"/>',
     book: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4z"/><path d="M5 17a3 3 0 0 1 3-3h11"/>',
     menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
   };
 
   const navItems = [
     { href: '/', label: isAr ? 'اليوم' : "Aujourd'hui", icon: ICONS.sun },
-    { href: '/pot', label: isAr ? 'احتياطي المجموعة' : 'Réserve du groupe', icon: ICONS.basket },
+    { href: '/messages', label: isAr ? 'الرسائل' : 'Messages', icon: ICONS.chat, badge: unreadMsgs },
+    { href: '/coran', label: isAr ? 'القرآن' : 'Coran', icon: ICONS.book, badge: coranBadge },
   ];
   const drawerItems = [
+    { href: '/pot', label: isAr ? 'احتياطي المجموعة' : 'Réserve du groupe', icon: ICONS.basket },
     { href: '/informations', label: isAr ? 'معلومات' : 'Informations', icon: ICONS.info },
+    { href: '/carte', label: isAr ? 'الخريطة' : 'Carte des lieux', icon: ICONS.info },
+    { href: '/export', label: isAr ? 'تصدير أذكاري' : 'Exporter mes zikr', icon: ICONS.cal },
     { href: '/historique', label: t.navHistory, icon: ICONS.cal },
-    { href: '/notifications', label: isAr ? 'التنبيهات والتذكيرات' : 'Notifications et rappels', icon: ICONS.bell },
-    { href: '/biographie', label: isAr ? 'السيرة' : 'Biographie du Maître', icon: ICONS.book },
+    { href: '/notifications', label: isAr ? 'التنبيهات والتذكيرات' : 'Notifications et rappels', icon: ICONS.bell, badge: notifBadge },
+    { href: '/biographie', label: isAr ? 'السير' : 'Biographies', icon: ICONS.book },
     { href: '/profil', label: t.navProfile, icon: ICONS.user },
   ];
   const menuActive = drawerItems.some((d) => pathname.startsWith(d.href));
 
   return (
     <div className="min-h-dvh flex flex-col pb-28">
-      {(!isOnline || outboxCount > 0 || syncing) && (
+      {(!isOnline || outboxCount > 0 || syncingNow) && (
         <div
           role="status"
           className={`safe-top sticky top-0 z-30 px-4 py-2.5 text-sm font-medium flex items-center justify-center gap-2 ${
@@ -153,10 +177,10 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
               : 'bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]'
           }`}
         >
-          {!isOnline ? t.offline : syncing ? t.syncing : null}
+          {!isOnline ? t.offline : syncingNow ? t.syncing : null}
           {outboxCount > 0 && (
             <span className="tabular-nums font-semibold">
-              {isOnline && !syncing ? '' : '· '}
+              {isOnline && !syncingNow ? '' : '· '}
               {outboxCount} {t.pendingMutations}
             </span>
           )}
@@ -166,8 +190,11 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
       <main className="flex-1 max-w-lg md:max-w-2xl w-full mx-auto px-5 pt-4 safe-top">
         <div className="mb-5 space-y-1">
           <div className="flex items-center justify-between gap-3">
-            <div className="text-sm text-[var(--text-secondary)] truncate">
-              {profile ? (isAr ? profile.ziyaraTitleAr : profile.ziyaraTitleFr) : t.appName}
+            <div className="flex items-center gap-2.5 min-w-0">
+              <img src="/logo-zaadul-moussafir.png" width={36} height={36} alt="" className="h-9 w-9 rounded-xl shrink-0" />
+              <div className="text-sm text-[var(--text-secondary)] truncate">
+                {profile ? (isAr ? profile.ziyaraTitleAr : profile.ziyaraTitleFr) : t.appName}
+              </div>
             </div>
             <div className="flex items-center gap-2 shrink-0">
               {profile?.role === 'cheikh' && (
@@ -188,13 +215,17 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
               </button>
             </div>
           </div>
-          <div className="text-[26px] font-semibold leading-tight">
-            {profile?.fullName
-              ? isAr
-                ? `السلام عليكم، ${profile.fullName}`
-                : `Salam, ${profile.fullName.split(' ')[0]}`
-              : t.appName}
+          <div className="flex items-center justify-between gap-3">
+            <div className="text-[26px] font-semibold leading-tight min-w-0 truncate">
+              {profile?.fullName
+                ? isAr
+                  ? `السلام عليكم، ${profile.fullName}`
+                  : `Salam, ${profile.fullName.split(' ')[0]}`
+                : t.appName}
+            </div>
+            <SyncBadge ziyaraId={profile?.ziyaraId} />
           </div>
+          {syncState.lastError && isOnline && <div className="text-[13px] text-[var(--status-late)]">{syncState.lastError}</div>}
         </div>
         {children}
       </main>
@@ -203,7 +234,7 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
         aria-label="Navigation"
         className="fixed bottom-0 inset-x-0 z-30 border-t border-[var(--border-subtle)] bg-[var(--bg-elevated)] safe-bottom"
       >
-        <div className="max-w-lg md:max-w-2xl mx-auto grid grid-cols-3">
+        <div className="max-w-lg md:max-w-2xl mx-auto grid grid-cols-4">
           {navItems.map((item) => {
             const active = item.href === '/' ? pathname === '/' : pathname.startsWith(item.href);
             return (
@@ -215,8 +246,9 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
                   active ? 'text-[var(--accent-primary)]' : 'text-[var(--text-secondary)]'
                 }`}
               >
-                <span className={`h-8 w-14 rounded-full flex items-center justify-center ${active ? 'bg-[var(--accent-primary-soft)]' : ''}`}>
+                <span className={`relative h-8 w-14 rounded-full flex items-center justify-center ${active ? 'bg-[var(--accent-primary-soft)]' : ''}`}>
                   {svg(item.icon, 26)}
+                  {'badge' in item && (item as { badge?: number }).badge ? <span className="absolute top-0 end-2 min-w-5 h-5 px-1 rounded-full bg-[var(--status-late)] text-white text-[11px] font-bold flex items-center justify-center tabular-nums">{(item as { badge?: number }).badge}</span> : null}
                 </span>
                 {item.label}
               </Link>
@@ -231,8 +263,9 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
               menuActive ? 'text-[var(--accent-primary)]' : 'text-[var(--text-secondary)]'
             }`}
           >
-            <span className={`h-8 w-14 rounded-full flex items-center justify-center ${menuActive ? 'bg-[var(--accent-primary-soft)]' : ''}`}>
+            <span className={`relative h-8 w-14 rounded-full flex items-center justify-center ${menuActive ? 'bg-[var(--accent-primary-soft)]' : ''}`}>
               {svg(ICONS.menu, 26)}
+              {notifBadge > 0 && <span className="absolute top-0 end-1 min-w-5 h-5 px-1 rounded-full bg-[var(--status-late)] text-white text-[11px] font-bold flex items-center justify-center tabular-nums">{notifBadge}</span>}
             </span>
             {isAr ? 'القائمة' : 'Menu'}
           </button>
@@ -284,7 +317,8 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
                   }`}
                 >
                   <span className="text-[var(--accent-primary)]">{svg(item.icon, 28)}</span>
-                  {item.label}
+                  <span className="flex-1">{item.label}</span>
+                  {'badge' in item && (item as { badge?: number }).badge ? <span className="min-w-6 h-6 px-1.5 rounded-full bg-[var(--status-late)] text-white text-xs font-bold flex items-center justify-center tabular-nums">{(item as { badge?: number }).badge}</span> : null}
                 </Link>
               );
             })}

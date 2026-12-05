@@ -58,10 +58,26 @@ export interface LocalGroupSummary {
   potRemaining: number;
 }
 
+export interface LocalQuranJuz {
+  id: string;
+  cycle: number;
+  juz: number;
+  assignedBy: 'manager' | 'self';
+  doneAt: string | null;
+}
+
+export interface LocalQuranSettings {
+  ziyaraId: string;
+  enabled: boolean;
+  cycleDays: number;
+  selfPick: boolean;
+  maxSelfPick: number;
+}
+
 export interface OutboxMutation {
   id?: number;
   clientMutationId: string;
-  type: 'create_entry' | 'cancel_entry';
+  type: 'create_entry' | 'cancel_entry' | 'quran_done';
   payload: Record<string, unknown>;
   createdAt: string;
   attempts: number;
@@ -74,6 +90,8 @@ class ZiyaraOfflineDB extends Dexie {
   entries!: Table<LocalEntry, string>;
   groupSummary!: Table<LocalGroupSummary, string>;
   outbox!: Table<OutboxMutation, number>;
+  quranJuz!: Table<LocalQuranJuz, string>;
+  quranSettings!: Table<LocalQuranSettings, string>;
 
   constructor() {
     super('ZiyaraFesDB');
@@ -84,6 +102,10 @@ class ZiyaraOfflineDB extends Dexie {
       entries: 'clientMutationId, zikrId, entryDate, source, status, synced',
       groupSummary: 'zikrId',
       outbox: '++id, clientMutationId, createdAt',
+    });
+    this.version(2).stores({
+      quranJuz: 'id, cycle, juz',
+      quranSettings: 'ziyaraId',
     });
   }
 }

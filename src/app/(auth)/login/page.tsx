@@ -83,7 +83,6 @@ export default function LoginPage() {
       } else {
         router.replace('/');
       }
-      router.refresh();
     } catch {
       setErrorMsg(isAr ? 'حدث خطأ أثناء الاتصال.' : 'Erreur de connexion au serveur.');
     } finally {
@@ -134,15 +133,16 @@ export default function LoginPage() {
         </div>
       </header>
 
-      <div className="flex items-center gap-3">
-        <svg width="48" height="48" viewBox="0 0 44 44" fill="none" aria-hidden="true">
-          <circle cx="22" cy="22" r="16" stroke="var(--accent-primary)" strokeWidth="2" />
-          <circle cx="22" cy="6" r="4.5" fill="var(--accent-gold)" />
-        </svg>
-        <div>
-          <div className="text-2xl font-semibold leading-tight">{isAr ? 'زيارة فاس' : 'Ziyara Fès'}</div>
-          <div className="text-sm text-[var(--text-secondary)]">{isAr ? '١٩ – ٢٧ دجنبر ٢٠٢٦' : '19 – 27 décembre 2026'}</div>
-        </div>
+      <div className="flex flex-col items-center gap-3">
+        {/* eslint-disable-next-line @next/next/no-img-element */}
+        <img
+          src="/logo-zaadul-moussafir.png"
+          alt="Zaadul Moussafir — Markaz Tijani"
+          width={240}
+          height={240}
+          className="rounded-3xl"
+        />
+        <div className="text-sm text-[var(--text-secondary)]">{isAr ? '١٩ – ٢٧ دجنبر ٢٠٢٦' : '19 – 27 décembre 2026'}</div>
       </div>
 
       <div className="flex flex-col gap-2">

@@ -18,12 +18,19 @@ export default function GlobalProgressPage() {
   const [rows, setRows] = useState<Row[] | null>(null);
   const [err, setErr] = useState<string | null>(null);
   const [q, setQ] = useState('');
+  const [juz, setJuz] = useState<{ member_id: string; done_at: string | null }[]>([]);
 
   useEffect(() => {
     void (async () => {
       const { data, error } = await createClient().rpc('global_progress');
       if (error) setErr(error.message);
-      setRows(((data ?? []) as Row[]).map((r) => ({ ...r, target: Number(r.target), done: Number(r.done) })));
+      const mapped = ((data ?? []) as Row[]).map((r) => ({ ...r, target: Number(r.target), done: Number(r.done) }));
+      setRows(mapped);
+      const ids = [...new Set(mapped.map((x) => x.ziyara_id))];
+      if (ids.length > 0) {
+        const j = await createClient().from('quran_juz').select('member_id, done_at').in('ziyara_id', ids).limit(5000);
+        if (!j.error) setJuz((j.data ?? []) as { member_id: string; done_at: string | null }[]);
+      }
     })();
   }, []);
 
@@ -39,13 +46,26 @@ export default function GlobalProgressPage() {
       if (x.full_name) p.name = x.full_name;
       people.set(key, p);
     }
+    // Coran : juz attribués / terminés par personne (tous voyages confondus).
+    const userOfMember = new Map(r.map((x) => [x.member_id, x.user_id]));
+    const coran = new Map<string, { assigned: number; done: number }>();
+    for (const j of juz) {
+      const key = userOfMember.get(j.member_id);
+      if (!key) continue;
+      const c = coran.get(key) ?? { assigned: 0, done: 0 };
+      c.assigned += 1;
+      if (j.done_at) c.done += 1;
+      coran.set(key, c);
+    }
+    const coranDone = [...coran.values()].reduce((a, c) => a + c.done, 0);
+    const coranAssigned = [...coran.values()].reduce((a, c) => a + c.assigned, 0);
     const list = [...people.values()].sort((a, b) => b.done - a.done);
     const perVoyage = voyages.map((v) => {
       const mine = r.filter((x) => x.ziyara_id === v.id);
       return { ...v, target: mine.reduce((a, x) => a + x.target, 0), done: mine.reduce((a, x) => a + x.done, 0), n: mine.length };
     });
-    return { voyages, list, perVoyage, totalDone: r.reduce((a, x) => a + x.done, 0), totalTarget: r.reduce((a, x) => a + x.target, 0) };
-  }, [rows]);
+    return { voyages, list, perVoyage, coran, coranDone, coranAssigned, totalDone: r.reduce((a, x) => a + x.done, 0), totalTarget: r.reduce((a, x) => a + x.target, 0) };
+  }, [rows, juz]);
 
   if (rows === null) return <div className="py-10 text-center text-[var(--text-secondary)]">{isAr ? 'جاري التحميل…' : 'Chargement…'}</div>;
   const shown = model.list.filter((p) => !q || p.name.toLowerCase().includes(q.toLowerCase()) || p.phone.includes(q));
@@ -59,10 +79,11 @@ export default function GlobalProgressPage() {
       </div>
       {err && <div className="p-3 rounded-xl bg-[var(--status-late-soft)] text-[var(--status-late)] text-sm">{err}</div>}
 
-      <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+      <section className="grid grid-cols-2 lg:grid-cols-5 gap-3">
         <Kpi label={isAr ? 'الأشخاص' : 'Personnes'} value={nf(model.list.length)} />
         <Kpi label={isAr ? 'الرحلات' : 'Voyages'} value={nf(model.voyages.length)} />
         <Kpi label={isAr ? 'المنجز (الكل)' : 'Total fait'} value={nf(model.totalDone)} tone="ok" />
+        <Kpi label={isAr ? 'القرآن (أجزاء منجزة)' : 'Coran (juz terminés)'} value={nf(model.coranDone)} sub={model.coranAssigned > 0 ? `${nf(model.coranAssigned)} ${isAr ? 'مُسندة' : 'attribués'}` : undefined} tone="ok" />
         <Kpi label={isAr ? 'الأهداف (الكل)' : 'Total objectifs'} value={nf(model.totalTarget)} sub={model.totalTarget > 0 ? `${Math.round((model.totalDone / model.totalTarget) * 100)} %` : undefined} />
       </section>
 
@@ -82,6 +103,7 @@ export default function GlobalProgressPage() {
               <tr className="text-xs text-[var(--text-secondary)]">
                 <th className="text-start font-semibold pe-3">{isAr ? 'الشخص' : 'Personne'}</th>
                 {model.voyages.map((v) => <th key={v.id} className="font-semibold px-2 whitespace-nowrap">{v.title}</th>)}
+                <th className="font-semibold px-2 whitespace-nowrap">{isAr ? 'القرآن' : 'Coran (juz)'}</th>
                 <th className="font-semibold px-2">{isAr ? 'المجموع' : 'Total'}</th>
               </tr>
             </thead>
@@ -98,6 +120,9 @@ export default function GlobalProgressPage() {
                       </td>
                     );
                   })}
+                  <td className="px-2 text-center">
+                    {(() => { const c = model.coran.get(p.key); return c ? <>{nf(c.done)}<span className="opacity-60"> / {nf(c.assigned)}</span></> : <span className="opacity-40">—</span>; })()}
+                  </td>
                   <td className="px-2 text-center font-semibold rounded-e-lg">{nf(p.done)}<span className="opacity-60 font-normal"> / {nf(p.target)}</span></td>
                 </tr>
               ))}

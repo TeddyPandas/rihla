@@ -9,9 +9,12 @@ import {
   recordZikrEntryOfflineFirst,
   cancelZikrEntryOfflineFirst,
 } from '@/lib/offline/sync-engine';
+import { syncLog } from '@/lib/offline/sync-state';
 import { getFesTodayDate, getFesPrayerTimes } from '@/lib/prayer/fes-schedule';
 import { useAppShell } from '@/components/providers/app-shell-provider';
 import { CounterSheet } from '@/components/member/counter-sheet';
+import { useBadgeCounts } from '@/lib/badges/use-badges';
+import { MapCard } from '@/components/map/map-card';
 
 interface CardView {
   key: string;
@@ -40,6 +43,7 @@ export default function MemberProgramPage() {
   const isAr = lang === 'ar';
 
   const profile = useLiveQuery(() => offlineDb.profile.toCollection().first(), []);
+  const { notifs: notifBadge } = useBadgeCounts();
   const zikrDefs = useLiveQuery(() => offlineDb.zikrDefs.orderBy('sortOrder').toArray(), []) ?? [];
   const goals = useLiveQuery(() => offlineDb.goals.toArray(), []) ?? [];
   const entries = useLiveQuery(() => offlineDb.entries.toArray(), []) ?? [];
@@ -82,6 +86,7 @@ export default function MemberProgramPage() {
 
   const [activeCard, setActiveCard] = useState<CardView | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [saveError, setSaveError] = useState<string | null>(null);
 
   const prayerTimes = useMemo(() => getFesPrayerTimes(selectedDate), [selectedDate]);
 
@@ -185,14 +190,30 @@ export default function MemberProgramPage() {
   async function handleSave(qty: number) {
     if (!activeCard || !profile?.ziyaraId || qty <= 0) return;
     setSubmitting(true);
+    setSaveError(null);
     try {
-      await recordZikrEntryOfflineFirst({
-        ziyaraId: profile.ziyaraId,
-        zikrId: activeCard.zikr.id,
-        entryDate: selectedDate,
-        quantity: qty,
-        source: 'personal',
-      });
+      // Enregistrement local : ne doit jamais bloquer l'écran. Au-delà de 6 s, on libère le bouton et on le dit.
+      await Promise.race([
+        recordZikrEntryOfflineFirst({
+          ziyaraId: profile.ziyaraId,
+          zikrId: activeCard.zikr.id,
+          entryDate: selectedDate,
+          quantity: qty,
+          source: 'personal',
+        }),
+        new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 6000)),
+      ]);
+      setActiveCard(null);
+    } catch (e) {
+      const timedOut = e instanceof Error && e.message === 'timeout';
+      syncLog(`enregistrement local ${timedOut ? 'trop lent' : 'en erreur'} : ${e instanceof Error ? e.message : String(e)}`);
+      setSaveError(
+        isAr
+          ? 'لم يتأكد الحفظ. تحقق من السجل قبل المحاولة مجددًا.'
+          : timedOut
+          ? 'L’enregistrement tarde. Vérifiez l’historique avant de réessayer, pour ne pas compter deux fois.'
+          : 'Enregistrement impossible. Réessayez.'
+      );
       setActiveCard(null);
     } finally {
       setSubmitting(false);
@@ -225,6 +246,12 @@ export default function MemberProgramPage() {
 
   return (
     <div className="space-y-5 pb-6">
+      {saveError && (
+        <div role="alert" className="rounded-2xl border-[1.5px] border-[var(--status-late)] bg-[var(--bg-elevated)] p-4 text-[15px] font-semibold flex items-start gap-3">
+          <span className="flex-1">{saveError}</span>
+          <button type="button" onClick={() => setSaveError(null)} aria-label="Fermer" className="h-9 w-9 shrink-0 rounded-full border border-[var(--border-subtle)]">×</button>
+        </div>
+      )}
       <div className="grid grid-cols-2 gap-3">
         <section className="rounded-[20px] bg-[var(--hero-bg)] text-[var(--hero-text)] p-4 flex flex-col justify-between gap-2 min-h-[116px]">
           <div className="text-sm font-semibold text-[var(--hero-accent)]">
@@ -268,6 +295,8 @@ export default function MemberProgramPage() {
         </Link>
       </div>
 
+      <MapCard ziyaraId={profile?.ziyaraId} isAr={isAr} />
+
       <Link
         href="/notifications"
         className="min-h-14 rounded-2xl border-[1.5px] border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-4 flex items-center gap-3"
@@ -278,6 +307,7 @@ export default function MemberProgramPage() {
         <span className="flex-1 text-base font-semibold leading-snug truncate">
           {lastNotif ? (isAr ? lastNotif.ar : lastNotif.fr) : isAr ? 'التنبيهات' : 'Mes notifications'}
         </span>
+        {notifBadge > 0 && <span className="min-w-6 h-6 px-1.5 rounded-full bg-[var(--status-late)] text-white text-xs font-bold flex items-center justify-center tabular-nums">{notifBadge}</span>}
         <span aria-hidden="true" className="text-[var(--text-secondary)]">›</span>
       </Link>
 

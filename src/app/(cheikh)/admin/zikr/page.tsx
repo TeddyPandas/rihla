@@ -12,7 +12,7 @@ interface ZikrDefRow {
   id: string; ziyara_id: string; name_fr: string; name_ar: string; arabic_text: string | null;
   scope: 'daily' | 'stay'; default_slot: TimeSlot; sort_order: number;
   distribution_mode: 'split' | 'per_person' | null; slot_plan: SlotPlan | null; carry_over: boolean | null;
-  total_target: number | null;
+  total_target: number | null; is_private: boolean | null;
 }
 interface AssignmentRow {
   id: string; zikr_id: string; kind: 'split' | 'per_person'; mode: 'daily' | 'stay' | 'day'; target_date: string | null;
@@ -46,6 +46,7 @@ export default function CheikhZikrConfigPage() {
   const [scope, setScope] = useState<'daily' | 'stay'>('daily');
   const [defaultSlot, setDefaultSlot] = useState<TimeSlot>('morning');
   const [defCarry, setDefCarry] = useState(true);
+  const [defPrivate, setDefPrivate] = useState(false);
   const [defPlan, setDefPlan] = useState<SlotPlan>([]);
 
   // Attribution
@@ -98,11 +99,11 @@ export default function CheikhZikrConfigPage() {
 
   function resetForm() {
     setEditId(null); setNameFr(''); setNameAr(''); setArabicText('');
-    setScope('daily'); setDefaultSlot('morning'); setDefCarry(true); setDefPlan([]);
+    setScope('daily'); setDefaultSlot('morning'); setDefCarry(true); setDefPlan([]); setDefPrivate(false);
   }
   function startEdit(z: ZikrDefRow) {
     setEditId(z.id); setNameFr(z.name_fr); setNameAr(z.name_ar); setArabicText(z.arabic_text ?? '');
-    setScope(z.scope); setDefaultSlot(z.default_slot); setDefCarry(z.carry_over ?? true); setDefPlan(z.slot_plan ?? []);
+    setScope(z.scope); setDefaultSlot(z.default_slot); setDefCarry(z.carry_over ?? true); setDefPlan(z.slot_plan ?? []); setDefPrivate(z.is_private ?? false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -117,12 +118,14 @@ export default function CheikhZikrConfigPage() {
         p_slot_plan: defPlan.length ? defPlan : null, p_carry_over: defCarry,
       });
       if (error) return setMsg({ ok: false, text: error.message });
+      const { error: e2 } = await supabase.from('zikr_definitions').update({ is_private: defPrivate }).eq('id', editId);
+      if (e2) return setMsg({ ok: false, text: e2.message });
       setMsg({ ok: true, text: isAr ? 'تم تعديل الذكر.' : 'Zikr modifié.' });
     } else {
       const { error } = await supabase.from('zikr_definitions').insert({
         ziyara_id: ziyara.id, name_fr: nameFr.trim(), name_ar: nameAr.trim(),
         arabic_text: arabicText.trim() || null, scope, default_slot: defaultSlot,
-        sort_order: zikrs.length + 1, slot_plan: defPlan.length ? defPlan : null, carry_over: defCarry,
+        sort_order: zikrs.length + 1, slot_plan: defPlan.length ? defPlan : null, carry_over: defCarry, is_private: defPrivate,
       });
       if (error) return setMsg({ ok: false, text: error.message });
       setMsg({ ok: true, text: isAr ? 'تمت إضافة الذكر.' : 'Zikr ajouté.' });
@@ -239,6 +242,7 @@ export default function CheikhZikrConfigPage() {
                   {z.distribution_mode === 'per_person' ? (isAr ? 'لكل شخص' : 'Par personne') : (isAr ? 'مقسَّم' : 'Réparti')}
                   {z.slot_plan?.length ? ` · ${isAr ? 'بعد' : 'après'} ${z.slot_plan.length} ${isAr ? 'أوقات' : 'créneaux'}` : ''}
                   {z.carry_over === false ? (isAr ? ' · بدون ترحيل' : ' · sans report') : ''}
+                  {z.is_private ? (isAr ? ' · خاص' : ' · 🔒 Privé') : ''}
                 </div>
                 <div className="text-xs mt-0.5 tabular-nums">
                   {(z.total_target ?? 0) > 0
@@ -295,6 +299,12 @@ export default function CheikhZikrConfigPage() {
           <label className="sm:col-span-2 flex items-center gap-3 text-sm">
             <input type="checkbox" className="h-5 w-5 accent-[var(--accent-primary)]" checked={defCarry} onChange={(e) => setDefCarry(e.target.checked)} />
             {isAr ? 'ترحيل غير المنجز إلى اليوم التالي' : 'Reporter automatiquement le non-fait au jour suivant'}
+          </label>
+          <label className="sm:col-span-2 flex items-start gap-3 text-sm">
+            <input type="checkbox" className="h-5 w-5 mt-0.5 accent-[var(--accent-primary)]" checked={defPrivate} onChange={(e) => setDefPrivate(e.target.checked)} />
+            <span>
+              {isAr ? 'ذكر خاص: لا يراه إلا الأشخاص الذين تسند إليهم' : 'Zikr privé : visible seulement par les personnes à qui vous l’attribuez (les autres ne voient ni son nom ni ses totaux)'}
+            </span>
           </label>
           {editingScope === 'daily' && (<div className="sm:col-span-2">
             <SlotPlanEditor value={defPlan} onChange={setDefPlan} hint={isAr ? 'اختياري: كمية بعد كل صلاة.' : 'Optionnel : « X fois après chaque prière ». Laisser vide pour un compteur libre.'} />

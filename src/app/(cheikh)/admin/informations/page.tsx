@@ -8,8 +8,9 @@ import { InfoBody } from '@/components/info/info-body';
 
 interface InfoRow {
   id: string; ziyara_id: string; category: 'programme' | 'infos'; title_fr: string; title_ar: string | null;
-  body_fr: string; body_ar: string | null; day_date: string | null; sort_order: number;
+  body_fr: string; body_ar: string | null; day_date: string | null; sort_order: number; recipient_member_ids: string[] | null;
 }
+interface MemberOpt { id: string; full_name: string | null; phone_e164: string }
 
 const sec = 'rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-5';
 const inp = 'w-full h-12 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm';
@@ -32,6 +33,9 @@ export default function AdminInformationsPage() {
   const [bodyFr, setBodyFr] = useState('');
   const [bodyAr, setBodyAr] = useState('');
   const [dayDate, setDayDate] = useState('');
+  const [members, setMembers] = useState<MemberOpt[]>([]);
+  const [restricted, setRestricted] = useState(false);
+  const [recipients, setRecipients] = useState<Set<string>>(new Set());
   const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
@@ -41,18 +45,20 @@ export default function AdminInformationsPage() {
     setZiyaraId(z.id);
     const { data } = await supabase.from('ziyara_info').select('*').eq('ziyara_id', z.id).order('sort_order');
     setRows((data ?? []) as InfoRow[]);
+    const { data: ms } = await supabase.from('group_members').select('id, full_name, phone_e164').eq('ziyara_id', z.id).order('full_name');
+    setMembers((ms ?? []) as MemberOpt[]);
   }, []);
   useEffect(() => { void load(); }, [load]);
 
   const list = rows.filter((r) => r.category === tab).sort((a, b) => a.sort_order - b.sort_order);
 
   function openNew() {
-    setEditId(null); setTitleFr(''); setTitleAr(''); setBodyFr(''); setBodyAr(''); setDayDate(''); setFormOpen(true);
+    setEditId(null); setTitleFr(''); setTitleAr(''); setBodyFr(''); setBodyAr(''); setDayDate(''); setRestricted(false); setRecipients(new Set()); setFormOpen(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
   function openEdit(r: InfoRow) {
     setEditId(r.id); setTitleFr(r.title_fr); setTitleAr(r.title_ar ?? ''); setBodyFr(r.body_fr); setBodyAr(r.body_ar ?? '');
-    setDayDate(r.day_date ?? ''); setFormOpen(true);
+    setDayDate(r.day_date ?? ''); setRestricted(!!r.recipient_member_ids); setRecipients(new Set(r.recipient_member_ids ?? [])); setFormOpen(true);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
   function closeForm() { setFormOpen(false); setEditId(null); }
@@ -66,7 +72,12 @@ export default function AdminInformationsPage() {
       title_fr: titleFr.trim(), title_ar: titleAr.trim() || null,
       body_fr: bodyFr.trim(), body_ar: bodyAr.trim() || null,
       day_date: tab === 'programme' && dayDate ? dayDate : null,
+      recipient_member_ids: restricted && recipients.size > 0 ? Array.from(recipients) : null,
     };
+    if (restricted && recipients.size === 0) {
+      setSaving(false);
+      return setMsg({ ok: false, text: isAr ? 'اختر شخصًا واحدًا على الأقل.' : 'Choisissez au moins une personne, ou décochez « privé ».' });
+    }
     const { error } = editId
       ? await supabase.from('ziyara_info').update(payload).eq('id', editId)
       : await supabase.from('ziyara_info').insert({ ...payload, ziyara_id: ziyaraId, category: tab, sort_order: (list[list.length - 1]?.sort_order ?? 0) + 1 });
@@ -128,6 +139,23 @@ export default function AdminInformationsPage() {
                 </ul>
               </details>
             </div>
+            <div className="rounded-xl border border-[var(--border-subtle)] p-3 space-y-3">
+              <label className="flex items-start gap-3 text-sm font-semibold">
+                <input type="checkbox" className="h-5 w-5 mt-0.5 accent-[var(--accent-primary)]" checked={restricted} onChange={(e) => setRestricted(e.target.checked)} />
+                <span>{isAr ? 'معلومة خاصة: لأشخاص محددين فقط' : 'Information privée : visible seulement par les personnes choisies'}</span>
+              </label>
+              {restricted && (
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 max-h-56 overflow-y-auto">
+                  {members.map((m) => (
+                    <label key={m.id} className="flex items-center gap-2.5 min-h-11 px-2 rounded-lg text-sm hover:bg-[var(--bg-surface)]">
+                      <input type="checkbox" className="h-5 w-5 accent-[var(--accent-primary)]" checked={recipients.has(m.id)}
+                        onChange={(e) => setRecipients((prev) => { const n = new Set(prev); if (e.target.checked) n.add(m.id); else n.delete(m.id); return n; })} />
+                      {m.full_name || m.phone_e164}
+                    </label>
+                  ))}
+                </div>
+              )}
+            </div>
             <details className="rounded-xl border border-[var(--border-subtle)] p-3">
               <summary className="cursor-pointer text-sm font-semibold">{isAr ? 'النسخة العربية (اختياري)' : 'Version arabe (optionnelle)'}</summary>
               <div className="space-y-3 mt-3">
@@ -163,6 +191,7 @@ export default function AdminInformationsPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <button type="button" onClick={() => setPreview(preview === r.id ? null : r.id)} className="text-start min-w-0 font-semibold">
                     {r.title_fr} <span className="text-xs text-[var(--text-secondary)]">{preview === r.id ? '▲' : '▼'}</span>
+                    {r.recipient_member_ids && <span className="ms-2 text-xs font-semibold text-[var(--accent-gold-text)]">🔒 {r.recipient_member_ids.length} {isAr ? 'أشخاص' : r.recipient_member_ids.length > 1 ? 'personnes' : 'personne'}</span>}
                   </button>
                   <div className="flex gap-2">
                     <button type="button" disabled={i === 0} onClick={() => move(r, -1)} aria-label={isAr ? 'أعلى' : 'Monter'} className="h-10 w-10 rounded-xl border-[1.5px] border-[var(--border-subtle)] disabled:opacity-40">↑</button>

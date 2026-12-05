@@ -18,9 +18,16 @@ const ibmArabic = IBM_Plex_Sans_Arabic({
 });
 
 export const metadata: Metadata = {
-  title: 'Ziyara Fès — Suivi de Zikr',
+  title: 'Zaadul Moussafir — زاد المسافر',
   description: 'Application de suivi de zikr pour la ziyara à Fès (19 au 27 décembre 2026)',
   manifest: '/manifest.webmanifest',
+  icons: {
+    icon: [
+      { url: '/icons/icon-192.png', sizes: '192x192', type: 'image/png' },
+      { url: '/icons/icon-512.png', sizes: '512x512', type: 'image/png' },
+    ],
+    apple: '/icons/apple-touch-icon.png',
+  },
 };
 
 export const viewport: Viewport = {

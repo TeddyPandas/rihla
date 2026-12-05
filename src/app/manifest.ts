@@ -2,8 +2,8 @@ import type { MetadataRoute } from 'next';
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: 'Ziyara Fès 2026 — Suivi de Zikr',
-    short_name: 'Ziyara Fès',
+    name: 'Zaadul Moussafir — زاد المسافر',
+    short_name: 'Zaadul Moussafir',
     description: 'Suivi collectif et hors-ligne des zikr pour la ziyara à Fès (19–27 déc. 2026)',
     start_url: '/',
     display: 'standalone',

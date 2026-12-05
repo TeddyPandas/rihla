@@ -1,5 +1,17 @@
 import { offlineDb, type LocalEntry } from './db';
 import { createClient } from '@/lib/supabase/client';
+import { setSyncState, syncLog } from './sync-state';
+
+/** Une requête réseau qui ne répond jamais ne doit pas bloquer la synchronisation pour toujours. */
+function withTimeout<T>(p: PromiseLike<T>, ms: number, label: string): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`délai dépassé (${label})`)), ms);
+    Promise.resolve(p).then(
+      (v) => { clearTimeout(timer); resolve(v); },
+      (e) => { clearTimeout(timer); reject(e); }
+    );
+  });
+}
 
 export async function recordZikrEntryOfflineFirst(params: {
   ziyaraId: string;
@@ -46,6 +58,7 @@ export async function recordZikrEntryOfflineFirst(params: {
     });
   });
 
+  syncLog(`saisie locale +${params.quantity}`);
   if (typeof navigator !== 'undefined' && navigator.onLine) {
     void flushOutboxAndPull(params.ziyaraId);
   }
@@ -91,26 +104,60 @@ export async function cancelZikrEntryOfflineFirst(params: {
   }
 }
 
+/** Marque un juz comme terminé (ou non) : enregistré tout de suite sur le téléphone, envoyé dès que possible. */
+export async function setQuranDoneOfflineFirst(params: {
+  ziyaraId: string;
+  juzRowId: string;
+  cycle: number;
+  juz: number;
+  done: boolean;
+}): Promise<void> {
+  const clientMutationId = crypto.randomUUID();
+  const nowIso = new Date().toISOString();
+  await offlineDb.transaction('rw', offlineDb.quranJuz, offlineDb.outbox, async () => {
+    await offlineDb.quranJuz.update(params.juzRowId, { doneAt: params.done ? nowIso : null });
+    await offlineDb.outbox.add({
+      clientMutationId,
+      type: 'quran_done',
+      payload: { client_mutation_id: clientMutationId, type: 'quran_done', cycle: params.cycle, juz: params.juz, done: params.done },
+      createdAt: nowIso,
+      attempts: 0,
+    });
+  });
+  if (typeof navigator !== 'undefined' && navigator.onLine) {
+    void flushOutboxAndPull(params.ziyaraId);
+  }
+}
+
 let isSyncRunning = false;
+let syncStartedAt = 0;
 
 export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
-  if (isSyncRunning || (typeof navigator !== 'undefined' && !navigator.onLine)) {
-    return false;
-  }
+  if (typeof navigator !== 'undefined' && !navigator.onLine) return false;
+  // Garde-fou : une synchronisation « en cours » depuis plus de 60 s est considérée comme perdue.
+  if (isSyncRunning && Date.now() - syncStartedAt < 60000) return false;
 
   isSyncRunning = true;
+  syncStartedAt = Date.now();
+  setSyncState({ phase: 'syncing' });
+  let rejectedCount = 0;
+  let rejectedMsg: string | null = null;
   try {
     const supabase = createClient();
     const pending = await offlineDb.outbox.orderBy('id').toArray();
+    syncLog(`début : ${pending.length} en attente`);
 
     if (pending.length > 0) {
       const mutationsPayload = pending.map((m) => m.payload);
-      const { data: syncData, error: syncError } = await supabase.rpc('sync_member_batch', {
-        p_ziyara_id: ziyaraId,
-        p_mutations: mutationsPayload,
-      });
+      const { data: syncData, error: syncError } = await withTimeout(
+        supabase.rpc('sync_member_batch', { p_ziyara_id: ziyaraId, p_mutations: mutationsPayload }),
+        20000,
+        'envoi'
+      );
 
       if (syncError) {
+        syncLog(`envoi refusé : ${syncError.message}`);
+        setSyncState({ phase: 'error', lastError: `Envoi impossible : ${syncError.message}` });
         return false;
       }
 
@@ -119,26 +166,55 @@ export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
       const processed = new Set<string>(
         ((syncData as { processed_ids?: string[] } | null)?.processed_ids ?? []).map(String)
       );
-      const failed = (syncData as { failed?: unknown[] } | null)?.failed ?? [];
-      if (failed.length > 0) console.warn('[sync] mutations rejetées par le serveur', failed);
+      const failed = ((syncData as { failed?: { id: string; error: string }[] } | null)?.failed ?? []) as { id: string; error: string }[];
 
       const idsToDelete = pending
         .filter((p) => processed.has(p.clientMutationId))
         .map((p) => p.id!)
         .filter(Boolean);
       await offlineDb.outbox.bulkDelete(idsToDelete);
+      syncLog(`envoi ok : ${idsToDelete.length} traitée(s), ${failed.length} rejetée(s)`);
+
+      // Une saisie rejetée ne doit pas rester affichée comme valide : on la marque refusée, avec la raison.
+      for (const f of failed) {
+        const m = pending.find((p) => p.clientMutationId === String(f.id));
+        syncLog(`rejet ${m?.type ?? '?'} : ${f.error}`);
+        rejectedCount += 1;
+        rejectedMsg = f.error;
+        if (m?.type === 'create_entry') {
+          await offlineDb.entries.update(m.clientMutationId, {
+            status: 'cancelled',
+            cancelledAt: new Date().toISOString(),
+            cancelReason: `Refusé par le serveur : ${f.error}`,
+            synced: true,
+          });
+        }
+      }
     }
 
-    const [defsRes, goalsRes, entriesRes, summaryRes] = await Promise.all([
-      supabase.from('zikr_definitions').select('*').eq('ziyara_id', ziyaraId).order('sort_order'),
-      supabase.from('member_goals').select('*').eq('ziyara_id', ziyaraId),
-      supabase.from('zikr_entries').select('*').eq('ziyara_id', ziyaraId),
-      supabase.rpc('get_group_zikr_summary', { p_ziyara_id: ziyaraId }),
-    ]);
+    const [defsRes, goalsRes, entriesRes, summaryRes, quranRes, quranSetRes] = await withTimeout(
+      Promise.all([
+        supabase.from('zikr_definitions').select('*').eq('ziyara_id', ziyaraId).order('sort_order'),
+        supabase.from('member_goals').select('*').eq('ziyara_id', ziyaraId),
+        supabase.from('zikr_entries').select('*').eq('ziyara_id', ziyaraId),
+        supabase.rpc('get_group_zikr_summary', { p_ziyara_id: ziyaraId }),
+        supabase.from('quran_juz').select('id, cycle, juz, assigned_by, done_at').eq('ziyara_id', ziyaraId),
+        supabase.from('quran_settings').select('*').eq('ziyara_id', ziyaraId).maybeSingle(),
+      ]),
+      25000,
+      'lecture'
+    );
+
+    const readError = [defsRes, goalsRes, entriesRes, summaryRes].find((r) => r.error)?.error;
+    if (readError) {
+      syncLog(`lecture impossible : ${readError.message}`);
+      setSyncState({ phase: 'error', lastError: `Lecture impossible : ${readError.message}` });
+      return false;
+    }
 
     await offlineDb.transaction(
       'rw',
-      [offlineDb.zikrDefs, offlineDb.goals, offlineDb.entries, offlineDb.groupSummary, offlineDb.outbox],
+      [offlineDb.zikrDefs, offlineDb.goals, offlineDb.entries, offlineDb.groupSummary, offlineDb.outbox, offlineDb.quranJuz, offlineDb.quranSettings],
       async () => {
         if (defsRes.data) {
           await offlineDb.zikrDefs.clear();
@@ -194,6 +270,35 @@ export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
           }
         }
 
+        if (quranRes.data) {
+          // Un « terminé » fait hors ligne et pas encore envoyé ne doit pas être écrasé par la lecture serveur.
+          const pendingDone = (await offlineDb.outbox.toArray()).some((o) => o.type === 'quran_done');
+          if (!pendingDone) {
+            await offlineDb.quranJuz.clear();
+            await offlineDb.quranJuz.bulkPut(
+              quranRes.data.map((q) => ({
+                id: q.id,
+                cycle: q.cycle,
+                juz: q.juz,
+                assignedBy: q.assigned_by,
+                doneAt: q.done_at,
+              }))
+            );
+          }
+        }
+        if (!quranSetRes.error) {
+          await offlineDb.quranSettings.clear();
+          if (quranSetRes.data) {
+            await offlineDb.quranSettings.put({
+              ziyaraId,
+              enabled: quranSetRes.data.enabled,
+              cycleDays: quranSetRes.data.cycle_days,
+              selfPick: quranSetRes.data.self_pick,
+              maxSelfPick: quranSetRes.data.max_self_pick,
+            });
+          }
+        }
+
         if (summaryRes.data) {
           await offlineDb.groupSummary.clear();
           await offlineDb.groupSummary.bulkPut(
@@ -211,7 +316,19 @@ export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
       }
     );
 
+    syncLog('lecture ok');
+    setSyncState({
+      phase: 'idle',
+      lastSyncAt: Date.now(),
+      lastError: rejectedCount > 0 ? `${rejectedCount} saisie(s) refusée(s) : ${rejectedMsg}` : null,
+      rejected: rejectedCount,
+    });
     return true;
+  } catch (err) {
+    const msg = err instanceof Error ? err.message : String(err);
+    syncLog(`échec : ${msg}`);
+    setSyncState({ phase: 'error', lastError: msg });
+    return false;
   } finally {
     isSyncRunning = false;
   }

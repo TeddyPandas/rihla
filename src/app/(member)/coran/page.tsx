@@ -1,0 +1,198 @@
+'use client';
+
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { offlineDb } from '@/lib/offline/db';
+import { flushOutboxAndPull, setQuranDoneOfflineFirst } from '@/lib/offline/sync-engine';
+import { createClient } from '@/lib/supabase/client';
+import { getFesTodayDate } from '@/lib/prayer/fes-schedule';
+import { currentCycle, cycleCount, cycleRange } from '@/lib/quran/cycle';
+import { useAppShell } from '@/components/providers/app-shell-provider';
+
+interface JuzState { juz: number; status: 'free' | 'mine' | 'taken'; done: boolean }
+interface Progress { cycle: number; assigned: number; done: number }
+
+export default function MemberQuranPage() {
+  const { lang, isOnline } = useAppShell();
+  const isAr = lang === 'ar';
+  const nf = (n: number) => n.toLocaleString(isAr ? 'ar-u-nu-latn' : 'fr-FR');
+
+  const profile = useLiveQuery(() => offlineDb.profile.toCollection().first(), []);
+  const settings = useLiveQuery(() => offlineDb.quranSettings.toCollection().first(), []);
+  const mine = useLiveQuery(() => offlineDb.quranJuz.toArray(), []) ?? [];
+
+  const startDate = profile?.startDate || '2026-12-19';
+  const endDate = profile?.endDate || '2026-12-27';
+  const cycleDays = settings?.cycleDays ?? 2;
+  const total = cycleCount(startDate, endDate, cycleDays);
+  const today = useMemo(() => getFesTodayDate(), []);
+  const [picked, setPicked] = useState<number | null>(null);
+  const cycle = picked ?? currentCycle(startDate, endDate, cycleDays, today);
+  const range = cycleRange(startDate, endDate, cycleDays, cycle);
+
+  const [grid, setGrid] = useState<JuzState[] | null>(null);
+  const [progress, setProgress] = useState<Progress[]>([]);
+  const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
+  const [busy, setBusy] = useState(false);
+
+  const myCycle = mine.filter((j) => j.cycle === cycle).sort((a, b) => a.juz - b.juz);
+
+  const refreshOnline = useCallback(async () => {
+    if (!profile?.ziyaraId || !navigator.onLine) return;
+    const supabase = createClient();
+    const [g, p] = await Promise.all([
+      supabase.rpc('quran_cycle_state', { p_ziyara_id: profile.ziyaraId, p_cycle: cycle }),
+      supabase.rpc('quran_progress', { p_ziyara_id: profile.ziyaraId }),
+    ]);
+    if (g.data) setGrid(g.data as JuzState[]);
+    if (p.data) {
+      setProgress(p.data as Progress[]);
+      try { localStorage.setItem('quran_progress', JSON.stringify(p.data)); } catch {}
+    }
+  }, [profile?.ziyaraId, cycle]);
+
+  useEffect(() => {
+    try {
+      const c = localStorage.getItem('quran_progress');
+      if (c) setProgress(JSON.parse(c));
+    } catch {}
+  }, []);
+  useEffect(() => { void refreshOnline(); }, [refreshOnline, isOnline]);
+
+  async function toggleDone(rowId: string, juz: number, done: boolean) {
+    if (!profile?.ziyaraId) return;
+    await setQuranDoneOfflineFirst({ ziyaraId: profile.ziyaraId, juzRowId: rowId, cycle, juz, done });
+    if (navigator.vibrate) navigator.vibrate(done ? 30 : 10);
+    setTimeout(() => void refreshOnline(), 1500);
+  }
+
+  async function take(juz: number) {
+    if (!profile?.ziyaraId) return;
+    const ok = window.confirm(isAr ? `هل تأخذ الجزء ${nf(juz)} ؟` : `Prendre le juz ${juz} ?`);
+    if (!ok) return;
+    setBusy(true); setMsg(null);
+    const { error } = await createClient().rpc('quran_take', { p_ziyara_id: profile.ziyaraId, p_cycle: cycle, p_juz: juz });
+    if (error) setMsg({ ok: false, text: error.message });
+    else {
+      setMsg({ ok: true, text: isAr ? `الجزء ${nf(juz)} لك.` : `Le juz ${juz} est à vous.` });
+      await flushOutboxAndPull(profile.ziyaraId);
+    }
+    await refreshOnline();
+    setBusy(false);
+  }
+
+  async function release(juz: number) {
+    if (!profile?.ziyaraId) return;
+    if (!window.confirm(isAr ? 'إرجاع هذا الجزء ؟' : 'Rendre ce juz au groupe ?')) return;
+    setBusy(true);
+    const { error } = await createClient().rpc('quran_release', { p_ziyara_id: profile.ziyaraId, p_cycle: cycle, p_juz: juz });
+    if (error) setMsg({ ok: false, text: error.message });
+    else await flushOutboxAndPull(profile.ziyaraId);
+    await refreshOnline();
+    setBusy(false);
+  }
+
+  const prog = progress.find((p) => p.cycle === cycle);
+  const card = 'rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4';
+  const mineCount = myCycle.length;
+  const canPick = !!settings?.selfPick && mineCount < (settings?.maxSelfPick ?? 0);
+
+  if (settings && !settings.enabled) {
+    return <div className={`${card} text-base text-[var(--text-secondary)]`}>{isAr ? 'قراءة القرآن غير مفعّلة لهذه الرحلة.' : 'La lecture du Coran n’est pas activée pour ce voyage.'}</div>;
+  }
+
+  return (
+    <div className="space-y-4 pb-6">
+      <h1 className="text-2xl font-bold">{isAr ? 'ختمة القرآن' : 'Coran en 30 juz'}</h1>
+
+      <div className="flex items-center justify-between gap-2">
+        <button type="button" disabled={cycle <= 1} onClick={() => setPicked(cycle - 1)} aria-label={isAr ? 'السابق' : 'Période précédente'}
+          className="h-14 w-14 rounded-2xl border-[1.5px] border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-xl disabled:opacity-40">‹</button>
+        <div className="text-center">
+          <div className="text-lg font-bold">{isAr ? `الختمة ${nf(cycle)} من ${nf(total)}` : `Coran n° ${cycle} sur ${total}`}</div>
+          <div className="text-sm text-[var(--text-secondary)] tabular-nums">{range.from.slice(5)} → {range.to.slice(5)}</div>
+        </div>
+        <button type="button" disabled={cycle >= total} onClick={() => setPicked(cycle + 1)} aria-label={isAr ? 'التالي' : 'Période suivante'}
+          className="h-14 w-14 rounded-2xl border-[1.5px] border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-xl disabled:opacity-40">›</button>
+      </div>
+
+      <div className="rounded-2xl bg-[var(--hero-bg)] text-[var(--hero-text)] p-4">
+        <div className="text-sm font-semibold text-[var(--hero-accent)]">{isAr ? 'تقدّم المجموعة' : 'Avancement du groupe'}</div>
+        <div className="text-3xl font-semibold tabular-nums mt-1">{nf(prog?.done ?? 0)} / 30 <span className="text-base font-medium">{isAr ? 'جزءًا منجزًا' : 'juz terminés'}</span></div>
+        <div className="h-2.5 rounded-full bg-white/15 mt-2 overflow-hidden"><div className="h-full rounded-full bg-[var(--hero-accent)]" style={{ width: `${((prog?.done ?? 0) / 30) * 100}%` }} /></div>
+        <div className="text-xs mt-1.5 opacity-80 tabular-nums">{isAr ? `${nf(prog?.assigned ?? 0)} جزءًا مُسندًا` : `${prog?.assigned ?? 0} juz attribués sur 30`}</div>
+      </div>
+
+      {msg && <div role="status" className={`p-3.5 rounded-xl text-sm font-semibold ${msg.ok ? 'bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]' : 'bg-[var(--status-late-soft)] text-[var(--status-late)]'}`}>{msg.text}</div>}
+
+      <section className="space-y-3">
+        <h2 className="text-sm font-semibold text-[var(--text-secondary)] px-1">{isAr ? 'أجزائي في هذه الفترة' : 'Mes juz pour cette période'}</h2>
+        {myCycle.length === 0 ? (
+          <div className={`${card} text-base text-[var(--text-secondary)]`}>
+            {isAr ? 'لا جزء لك بعد. انتظر إسناد المسؤول أو اختر جزءًا حرًّا أدناه.' : 'Aucun juz pour le moment. Attendez l’attribution du gestionnaire ou choisissez un juz libre ci-dessous.'}
+          </div>
+        ) : (
+          myCycle.map((j) => {
+            const done = !!j.doneAt;
+            return (
+              <div key={j.id} className={`rounded-2xl border-2 p-4 flex items-center gap-3 ${done ? 'border-[var(--status-ok)] bg-[var(--status-ok-soft)]' : 'border-[var(--accent-gold)] bg-[var(--bg-elevated)]'}`}>
+                <div className="flex-1 min-w-0">
+                  <div className="text-2xl font-bold">{isAr ? `الجزء ${nf(j.juz)}` : `Juz ${j.juz}`}</div>
+                  <div className="text-sm text-[var(--text-secondary)]">{done ? (isAr ? 'تمّت القراءة ✓' : 'Terminé ✓') : (isAr ? 'لم يُنجز بعد' : 'À lire')}</div>
+                </div>
+                <button type="button" onClick={() => toggleDone(j.id, j.juz, !done)}
+                  className={`h-14 px-5 rounded-2xl font-semibold text-[17px] ${done ? 'border-[1.5px] border-[var(--border-subtle)] bg-[var(--bg-elevated)]' : 'bg-[var(--accent-primary)] text-[var(--text-on-accent)]'}`}>
+                  {done ? (isAr ? 'تراجع' : 'Annuler') : (isAr ? 'أنهيته' : 'Terminé')}
+                </button>
+                {j.assignedBy === 'self' && !done && (
+                  <button type="button" disabled={busy || !isOnline} onClick={() => release(j.juz)} className="h-14 px-3 rounded-2xl border-[1.5px] border-[var(--border-subtle)] text-xs font-semibold disabled:opacity-40">
+                    {isAr ? 'إرجاع' : 'Rendre'}
+                  </button>
+                )}
+              </div>
+            );
+          })
+        )}
+      </section>
+
+      {settings?.selfPick && (
+        <section className={`${card} space-y-3`}>
+          <h2 className="text-base font-bold">{isAr ? 'اختر جزءًا حرًّا' : 'Choisir un juz libre'}</h2>
+          {!isOnline ? (
+            <p className="text-sm text-[var(--text-secondary)]">{isAr ? 'يلزم اتصال بالإنترنت لاختيار جزء.' : 'Il faut du réseau pour choisir un juz.'}</p>
+          ) : !grid ? (
+            <p className="text-sm text-[var(--text-secondary)]">{isAr ? 'جارٍ التحميل…' : 'Chargement…'}</p>
+          ) : (
+            <>
+              <p className="text-sm text-[var(--text-secondary)]">
+                {canPick
+                  ? (isAr ? 'المس رقمًا أخضر لأخذه.' : 'Touchez un numéro libre pour le prendre.')
+                  : (isAr ? 'بلغت الحد الأقصى لهذه الفترة.' : 'Vous avez atteint le maximum pour cette période.')}
+              </p>
+              <div className="grid grid-cols-5 gap-2">
+                {grid.map((g) => {
+                  const free = g.status === 'free';
+                  const cls = g.status === 'mine'
+                    ? 'bg-[var(--accent-primary)] text-[var(--text-on-accent)] border-[var(--accent-primary)]'
+                    : free
+                    ? 'bg-[var(--bg-canvas)] border-[var(--accent-primary)] text-[var(--accent-primary)]'
+                    : 'bg-[var(--bg-surface)] border-[var(--border-subtle)] text-[var(--text-secondary)] opacity-60';
+                  return (
+                    <button key={g.juz} type="button" disabled={!free || !canPick || busy} onClick={() => take(g.juz)}
+                      aria-label={`Juz ${g.juz} ${g.status}`}
+                      className={`h-14 rounded-xl border-[1.5px] text-lg font-bold tabular-nums ${cls} ${free && !canPick ? 'opacity-50' : ''}`}>
+                      {nf(g.juz)}
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="flex flex-wrap gap-3 text-xs text-[var(--text-secondary)]">
+                <span>● {isAr ? 'حرّ' : 'libre'}</span><span>■ {isAr ? 'لي' : 'à moi'}</span><span>▒ {isAr ? 'مأخوذ' : 'pris'}</span>
+              </div>
+            </>
+          )}
+        </section>
+      )}
+    </div>
+  );
+}

@@ -1,0 +1,80 @@
+'use client';
+
+import { useCallback, useEffect, useSyncExternalStore } from 'react';
+import { createClient } from '@/lib/supabase/client';
+
+const K_COURAN = 'ziyara_seen_coran_at';
+const K_NOTIFS = 'ziyara_seen_notifs_at';
+
+function readTs(key: string, fallback: number): number {
+  try { const v = localStorage.getItem(key); return v ? Number(v) || fallback : fallback; } catch { return fallback; }
+}
+function writeTs(key: string, ts: number) { try { localStorage.setItem(key, String(ts)); } catch {} }
+
+// Compteurs partagés entre l'en-tête, la barre du bas et la page « Aujourd'hui ».
+type Counts = { coran: number; notifs: number };
+let counts: Counts = { coran: 0, notifs: 0 };
+const listeners = new Set<() => void>();
+function setCounts(patch: Partial<Counts>) {
+  counts = { ...counts, ...patch };
+  listeners.forEach((l) => l());
+}
+const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
+const getSnapshot = () => counts;
+const serverSnapshot: Counts = { coran: 0, notifs: 0 };
+
+/** Lecture seule des pastilles (pour n'importe quel écran). */
+export function useBadgeCounts(): Counts {
+  return useSyncExternalStore(subscribe, getSnapshot, () => serverSnapshot);
+}
+
+/**
+ * À appeler une fois (dans la mise en page membre) : interroge le serveur et écoute les nouveaux rappels en direct.
+ * « Vu » est mémorisé sur l'appareil : la pastille disparaît quand on ouvre la page concernée.
+ */
+export function useNewBadges(ziyaraId: string | undefined | null, pathname: string): Counts {
+  const refresh = useCallback(async () => {
+    if (!ziyaraId || typeof navigator === 'undefined' || !navigator.onLine) return;
+    const sb = createClient();
+    if (!localStorage.getItem(K_NOTIFS)) writeTs(K_NOTIFS, Date.now());
+    const seenCoran = new Date(readTs(K_COURAN, 0)).toISOString();
+    const seenNotifs = new Date(readTs(K_NOTIFS, Date.now())).toISOString();
+    const [j, n] = await Promise.all([
+      sb.from('quran_juz').select('id', { count: 'exact', head: true }).eq('ziyara_id', ziyaraId).is('done_at', null).gt('created_at', seenCoran),
+      sb.from('user_notifications').select('id', { count: 'exact', head: true }).eq('ziyara_id', ziyaraId).gt('created_at', seenNotifs),
+    ]);
+    if (!j.error) setCounts({ coran: j.count ?? 0 });
+    if (!n.error) setCounts({ notifs: n.count ?? 0 });
+  }, [ziyaraId]);
+
+  // En ouvrant la page concernée, on marque comme vu (ou on rafraîchit si on est ailleurs).
+  useEffect(() => {
+    if (pathname.startsWith('/coran')) { writeTs(K_COURAN, Date.now()); setCounts({ coran: 0 }); }
+    if (pathname.startsWith('/notifications')) { writeTs(K_NOTIFS, Date.now()); setCounts({ notifs: 0 }); }
+    if (!pathname.startsWith('/coran') && !pathname.startsWith('/notifications')) void refresh();
+  }, [pathname, refresh]);
+
+  useEffect(() => {
+    void refresh();
+    const i = setInterval(() => { void refresh(); }, 20000);
+    const onVisible = () => { if (document.visibilityState === 'visible') void refresh(); };
+    window.addEventListener('online', refresh);
+    document.addEventListener('visibilitychange', onVisible);
+    // En direct : un nouveau rappel ou une nouvelle attribution de juz fait apparaître la pastille aussitôt.
+    const sb = createClient();
+    const ch = ziyaraId
+      ? sb.channel(`badges-${ziyaraId}`)
+          .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'user_notifications' }, () => { void refresh(); })
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'quran_juz' }, () => { void refresh(); })
+          .subscribe()
+      : null;
+    return () => {
+      clearInterval(i);
+      window.removeEventListener('online', refresh);
+      document.removeEventListener('visibilitychange', onVisible);
+      if (ch) void sb.removeChannel(ch);
+    };
+  }, [refresh, ziyaraId]);
+
+  return useBadgeCounts();
+}
