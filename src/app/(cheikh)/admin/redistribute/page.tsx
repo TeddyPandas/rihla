@@ -44,12 +44,13 @@ export default function CheikhRedistributePage() {
   const [destDay, setDestDay] = useState('');
   const [busy, setBusy] = useState(false);
   const [fb, setFb] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
-  const [prefill, setPrefill] = useState<{ member: string; zikr: string | null } | null>(null);
+  const [prefill, setPrefill] = useState<{ member: string; zikr: string | null; day: string | null } | null>(null);
 
   useEffect(() => {
     const q = new URLSearchParams(window.location.search);
     const m = q.get('member');
-    if (m) setPrefill({ member: m, zikr: q.get('zikr') });
+    if (m) setPrefill({ member: m, zikr: q.get('zikr'), day: q.get('day') });
+    if (m && q.get('qty')) setTakeStr(q.get('qty') ?? '');
   }, []);
 
   const loadData = useCallback(async () => {
@@ -180,7 +181,7 @@ export default function CheikhRedistributePage() {
     if (!prefill || members.length === 0 || zikrs.length === 0) return;
     if (prefill.zikr && zikrs.some((z) => z.id === prefill.zikr) && zikrId !== prefill.zikr) { setZikrId(prefill.zikr); return; }
     setFromMembers(new Set([prefill.member]));
-    const late = columns.filter((c) => isLate(c) && (cells.get(`${prefill.member}|${c}`)?.remaining ?? 0) > 0);
+    const late = columns.filter((c) => (prefill.day ? c === prefill.day : isLate(c)) && (cells.get(`${prefill.member}|${c}`)?.remaining ?? 0) > 0);
     setSel(new Set((late.length ? late : columns.filter((c) => (cells.get(`${prefill.member}|${c}`)?.remaining ?? 0) > 0)).map((c) => `${prefill.member}|${c}`)));
     setPrefill(null);
   }, [prefill, members, zikrs, zikrId, columns, cells]); // eslint-disable-line react-hooks/exhaustive-deps
