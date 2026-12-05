@@ -6,6 +6,7 @@ import { getManagedZiyara, pickMemberRow } from '@/lib/ziyara/current';
 import { useAppShell } from '@/components/providers/app-shell-provider';
 import { listDays } from '@/lib/distribution';
 import { BarChart, Donut, HBars, Heatmap, Kpi, Legend, LineChart } from '@/components/admin/charts';
+import { QuranStats } from '@/components/admin/quran-stats';
 
 interface ZikrDef { id: string; name_fr: string; name_ar: string }
 interface MemberRow { id: string; full_name: string | null; phone_e164: string }
@@ -30,11 +31,14 @@ export default function CheikhAnalyticsPage() {
   const [pots, setPots] = useState<PotRow[]>([]);
   const [zikrFilter, setZikrFilter] = useState('ALL');
   const [loaded, setLoaded] = useState(false);
+  const [view, setView] = useState<'zikr' | 'coran'>('zikr');
+  const [zy, setZy] = useState<{ id: string; start_date: string; end_date: string } | null>(null);
 
   const load = useCallback(async () => {
     const supabase = createClient();
     const z = await getManagedZiyara(supabase);
     if (!z) return;
+    setZy(z);
     setDays(listDays(z.start_date, z.end_date));
     const [d, m, g, e, p] = await Promise.all([
       supabase.from('zikr_definitions').select('id, name_fr, name_ar').eq('ziyara_id', z.id).order('sort_order'),
@@ -127,11 +131,19 @@ export default function CheikhAnalyticsPage() {
     <div className="space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <h2 className="text-xl font-semibold">{isAr ? 'الإحصائيات' : 'Statistiques'}</h2>
-        <select value={zikrFilter} onChange={(e) => setZikrFilter(e.target.value)} className="h-11 px-3 rounded-xl border-[1.5px] border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-sm font-medium">
+        <div className="flex gap-1 bg-[var(--bg-surface)] p-1 rounded-xl">
+          {(['zikr', 'coran'] as const).map((v) => (
+            <button key={v} type="button" onClick={() => setView(v)} className={`h-10 px-4 rounded-lg text-sm font-semibold ${view === v ? 'bg-[var(--accent-primary)] text-[var(--text-on-accent)]' : ''}`}>
+              {v === 'zikr' ? (isAr ? 'الأذكار' : 'Zikr') : (isAr ? 'القرآن' : 'Coran')}
+            </button>
+          ))}
+        </div>
+        {view === 'zikr' && <select value={zikrFilter} onChange={(e) => setZikrFilter(e.target.value)} className="h-11 px-3 rounded-xl border-[1.5px] border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-sm font-medium">
           <option value="ALL">{isAr ? 'كل الأذكار' : 'Tous les zikr'}</option>
           {zikrs.map((z) => <option key={z.id} value={z.id}>{isAr ? z.name_ar : z.name_fr}</option>)}
-        </select>
+        </select>}
       </div>
+      {view === 'coran' ? <QuranStats ziyara={zy} members={members} days={days} isAr={isAr} /> : <>
 
       <section className="grid grid-cols-2 lg:grid-cols-4 gap-3">
         <Kpi label={isAr ? 'تقدم المجموعة' : 'Avancement du groupe'} value={pctTxt(groupPct)} sub={`${nf(m.groupDone)} / ${nf(m.groupTarget)}`} tone="ok" />
@@ -186,6 +198,7 @@ export default function CheikhAnalyticsPage() {
           <HBars rows={[...lateMembers].sort((a, b) => b.late - a.late).map((x) => ({ label: x.name, value: x.late, max: Math.max(...lateMembers.map((y) => y.late)), right: nf(x.late), color: C.late }))} />
         </section>
       )}
+      </>}
     </div>
   );
 }

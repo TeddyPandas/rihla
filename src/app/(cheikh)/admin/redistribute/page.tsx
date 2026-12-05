@@ -34,12 +34,23 @@ export default function CheikhRedistributePage() {
 
   const [zikrId, setZikrId] = useState('');
   const [fromMembers, setFromMembers] = useState<Set<string>>(new Set());
-  const [cycles, setCycles] = useState<Set<string>>(new Set());
-  const [toPotPct, setToPotPct] = useState('100');
+  const [sel, setSel] = useState<Set<string>>(new Set()); // cases reprises : `${membre}|${jour}`
+  const [takeStr, setTakeStr] = useState(''); // vide = tout le reste sélectionné
   const [recipients, setRecipients] = useState<Set<string>>(new Set());
+  const [mode, setMode] = useState<'equal' | 'custom'>('equal');
+  const [qty, setQty] = useState<Record<string, string>>({});
+  const [useReserve, setUseReserve] = useState(false);
+  const [reserveStr, setReserveStr] = useState('');
   const [destDay, setDestDay] = useState('');
   const [busy, setBusy] = useState(false);
   const [fb, setFb] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
+  const [prefill, setPrefill] = useState<{ member: string; zikr: string | null } | null>(null);
+
+  useEffect(() => {
+    const q = new URLSearchParams(window.location.search);
+    const m = q.get('member');
+    if (m) setPrefill({ member: m, zikr: q.get('zikr') });
+  }, []);
 
   const loadData = useCallback(async () => {
     const supabase = createClient();
@@ -97,35 +108,92 @@ export default function CheikhRedistributePage() {
   const shownMembers = members.filter((m) => fromMembers.has(m.id));
   const colRemaining = (col: string) => shownMembers.reduce((a, m) => a + (cells.get(`${m.id}|${col}`)?.remaining ?? 0), 0);
 
+  const isLate = (col: string) => col !== STAY && col < today;
   const selectedCells = useMemo(() => {
     const out: { member: MemberItem; col: string; cell: Cell }[] = [];
-    for (const m of shownMembers) for (const c of cycles) {
+    for (const m of shownMembers) for (const c of columns) {
       const cell = cells.get(`${m.id}|${c}`);
-      if (cell && cell.remaining > 0) out.push({ member: m, col: c, cell });
+      if (cell && cell.remaining > 0 && sel.has(`${m.id}|${c}`)) out.push({ member: m, col: c, cell });
+    }
+    // les jours en retard d'abord, du plus ancien au plus récent
+    return out.sort((x, y) => (x.col === STAY ? 1 : y.col === STAY ? -1 : x.col.localeCompare(y.col)));
+  }, [shownMembers, columns, cells, sel]);
+
+  const totalRemaining = selectedCells.reduce((a, x) => a + x.cell.remaining, 0);
+  const take = takeStr.trim() === '' ? totalRemaining : Math.max(0, parseInt(takeStr, 10) || 0);
+  const sourceIds = new Set(selectedCells.map((x) => x.member.id));
+  const recList = members.filter((m) => recipients.has(m.id) && !sourceIds.has(m.id));
+  const reserve = useReserve ? Math.max(0, parseInt(reserveStr, 10) || 0) : 0;
+  const forMembers = Math.max(0, take - reserve);
+  const recQty = useMemo(() => {
+    const out = new Map<string, number>();
+    if (mode === 'equal') {
+      const n = recList.length;
+      if (n > 0) { const base = Math.floor(forMembers / n), extra = forMembers % n; recList.forEach((m, i) => out.set(m.id, base + (i < extra ? 1 : 0))); }
+    } else recList.forEach((m) => out.set(m.id, Math.max(0, parseInt(qty[m.id] ?? '', 10) || 0)));
+    return out;
+  }, [mode, recList, forMembers, qty]);
+  const given = [...recQty.values()].reduce((a, b) => a + b, 0) + reserve;
+  const leftToGive = take - given;
+
+  // Découpage : chaque case reprise donne sa part, dans l'ordre, aux destinataires puis à la Réserve.
+  const plan = useMemo(() => {
+    const targets: { id: string | null; left: number }[] = [...recList.map((m) => ({ id: m.id, left: recQty.get(m.id) ?? 0 })), { id: null, left: reserve }].filter((t) => t.left > 0);
+    let toTake = take;
+    let j = 0;
+    const out: { member: MemberItem; col: string; cell: Cell; pot: number; allocs: { member_id: string; quantity: number }[] }[] = [];
+    for (const x of selectedCells) {
+      if (toTake <= 0) break;
+      let a = Math.min(x.cell.remaining, toTake);
+      toTake -= a;
+      const p = { ...x, pot: 0, allocs: [] as { member_id: string; quantity: number }[] };
+      while (a > 0 && j < targets.length) {
+        const t = targets[j];
+        const g = Math.min(a, t.left);
+        if (t.id === null) p.pot += g;
+        else { const ex = p.allocs.find((z) => z.member_id === t.id); if (ex) ex.quantity += g; else p.allocs.push({ member_id: t.id, quantity: g }); }
+        a -= g; t.left -= g;
+        if (t.left === 0) j++;
+      }
+      if (p.pot > 0 || p.allocs.length > 0) out.push(p);
     }
     return out;
-  }, [shownMembers, cycles, cells]);
+  }, [selectedCells, recList, recQty, reserve, take]);
 
-  const pct = Math.min(100, Math.max(0, parseInt(toPotPct, 10) || 0));
-  const totalRemaining = selectedCells.reduce((a, x) => a + x.cell.remaining, 0);
+  const problem =
+    selectedCells.length === 0 ? (isAr ? 'اختر ما تريد استرجاعه.' : 'Cochez d’abord ce que vous reprenez (cases ou jours).')
+    : take <= 0 ? (isAr ? 'الكمية يجب أن تكون موجبة.' : 'La quantité à reprendre doit être positive.')
+    : take > totalRemaining ? (isAr ? 'الكمية أكبر من المتبقي.' : `Vous ne pouvez pas reprendre plus que le reste (${nf(totalRemaining)}).`)
+    : recList.length === 0 && reserve === 0 ? (isAr ? 'اختر من يستلم.' : 'Choisissez à qui donner.')
+    : leftToGive > 0 ? (isAr ? `بقي ${nf(leftToGive)} للتوزيع.` : `Il reste ${nf(leftToGive)} à attribuer.`)
+    : leftToGive < 0 ? (isAr ? `زيادة ${nf(-leftToGive)}.` : `Vous attribuez ${nf(-leftToGive)} de trop.`)
+    : null;
 
-  const plan = useMemo(() => selectedCells.map((x) => {
-    const R = x.cell.remaining;
-    const pot = pct >= 100 ? R : Math.round((R * pct) / 100);
-    const rest = R - pot;
-    const rec = [...recipients].filter((id) => id !== x.member.id);
-    const allocs: { member_id: string; quantity: number }[] = [];
-    if (rest > 0 && rec.length > 0) {
-      const base = Math.floor(rest / rec.length);
-      const extra = rest % rec.length;
-      rec.forEach((id, i) => { const q = base + (i < extra ? 1 : 0); if (q > 0) allocs.push({ member_id: id, quantity: q }); });
-    }
-    const given = allocs.reduce((a, b) => a + b.quantity, 0);
-    return { ...x, pot: pot + (rest - given), allocs };
-  }), [selectedCells, pct, recipients]);
+  // Jour d'ajout chez les destinataires : aujourd'hui (dans les dates du voyage) par défaut.
+  useEffect(() => {
+    if (!ziyara || destDay) return;
+    setDestDay(today < ziyara.start_date ? ziyara.start_date : today > ziyara.end_date ? ziyara.end_date : today);
+  }, [ziyara, destDay, today]);
 
-  const planPot = plan.reduce((a, p) => a + p.pot, 0);
-  const needsRecipients = pct < 100 && recipients.size === 0;
+  // Arrivée depuis « Réattribuer » : membre (et zikr) présélectionnés, jours en retard cochés.
+  useEffect(() => {
+    if (!prefill || members.length === 0 || zikrs.length === 0) return;
+    if (prefill.zikr && zikrs.some((z) => z.id === prefill.zikr) && zikrId !== prefill.zikr) { setZikrId(prefill.zikr); return; }
+    setFromMembers(new Set([prefill.member]));
+    const late = columns.filter((c) => isLate(c) && (cells.get(`${prefill.member}|${c}`)?.remaining ?? 0) > 0);
+    setSel(new Set((late.length ? late : columns.filter((c) => (cells.get(`${prefill.member}|${c}`)?.remaining ?? 0) > 0)).map((c) => `${prefill.member}|${c}`)));
+    setPrefill(null);
+  }, [prefill, members, zikrs, zikrId, columns, cells]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const pickCells = (pred: (m: string, c: string) => boolean) => {
+    const n = new Set<string>();
+    for (const m of shownMembers) for (const c of columns) if ((cells.get(`${m.id}|${c}`)?.remaining ?? 0) > 0 && pred(m.id, c)) n.add(`${m.id}|${c}`);
+    setSel(n);
+  };
+  const colKeys = (c: string) => shownMembers.filter((m) => (cells.get(`${m.id}|${c}`)?.remaining ?? 0) > 0).map((m) => `${m.id}|${c}`);
+  const colChecked = (c: string) => { const k = colKeys(c); return k.length > 0 && k.every((x) => sel.has(x)); };
+  const toggleCol = (c: string) => { const k = colKeys(c); const n = new Set(sel); if (colChecked(c)) k.forEach((x) => n.delete(x)); else k.forEach((x) => n.add(x)); setSel(n); };
+
   const colLabel = (c: string) => (c === STAY ? (isAr ? 'الزيارة' : 'Séjour') : c.slice(5).split('-').reverse().join('/'));
 
   function toggle<T>(set: Set<T>, v: T): Set<T> {
@@ -135,8 +203,8 @@ export default function CheikhRedistributePage() {
   }
 
   async function run() {
-    if (!ziyara || plan.length === 0 || needsRecipients) return;
-    if (!window.confirm(isAr ? `إعادة توزيع ${nf(totalRemaining)} ؟` : `Redistribuer ${nf(totalRemaining)} (${plan.length} cycle(s)) ?`)) return;
+    if (!ziyara || plan.length === 0 || problem) return;
+    if (!window.confirm(isAr ? `إعادة توزيع ${nf(take)} ؟` : `Réattribuer ${nf(take)} ?`)) return;
     setBusy(true);
     setFb(null);
     const supabase = createClient();
@@ -149,7 +217,7 @@ export default function CheikhRedistributePage() {
         p_target_date: p.cell.goal.target_date,
         p_from_member_id: p.member.id,
         p_pot_qty: p.pot,
-        p_targeted_allocations: p.allocs.map((a) => ({ ...a, ...(destDay ? { target_date: destDay } : {}) })),
+        p_targeted_allocations: p.allocs.map((a) => ({ ...a, ...(destDay && p.col !== STAY ? { target_date: destDay } : {}) })),
       });
       if (error) errors.push(`${p.member.full_name || p.member.phone_e164} ${colLabel(p.col)} : ${error.message}`);
       else done++;
@@ -158,7 +226,7 @@ export default function CheikhRedistributePage() {
     setFb(errors.length === 0
       ? { type: 'ok', msg: isAr ? `تمت إعادة التوزيع (${done}).` : `Redistribution effectuée (${done} cycle(s)).` }
       : { type: 'err', msg: `${done} OK, ${errors.length} en erreur — ${errors.slice(0, 3).join(' | ')}` });
-    setCycles(new Set());
+    setSel(new Set()); setTakeStr(''); setQty({}); setReserveStr('');
     await loadData();
   }
 
@@ -196,12 +264,12 @@ export default function CheikhRedistributePage() {
 
       <section className={`${box} space-y-4`}>
         <div>
-          <h2 className="text-xl font-semibold">{isAr ? 'إعادة التوزيع حسب الدورة' : 'Redistribuer par cycle'}</h2>
-          <p className="text-sm text-[var(--text-secondary)] mt-1">{isAr ? 'اختر الذكر والأعضاء، راجع تقدم كل يوم، ثم اختر الأيام.' : 'Choisissez le zikr et les membres, regardez l’avancement de chaque jour (un cycle), puis cochez les jours à redistribuer.'}</p>
+          <h2 className="text-xl font-semibold">{isAr ? 'إعادة التوزيع' : 'Redistribuer / réattribuer'}</h2>
+          <p className="text-sm text-[var(--text-secondary)] mt-1">{isAr ? 'اختر الذكر والأعضاء، راجع تقدم كل يوم، ثم اختر الأيام.' : 'Choisissez le zikr, cochez ce que vous reprenez (le retard d’une personne, un jour…), puis dites à qui le donner et combien.'}</p>
         </div>
         <div className="sm:w-1/2">
           <label className="block text-sm font-semibold text-[var(--text-secondary)] mb-1.5">{isAr ? 'الذكر' : 'Zikr'}</label>
-          <select value={zikrId} onChange={(e) => { setZikrId(e.target.value); setCycles(new Set()); }} className="w-full h-12 px-3 rounded-xl border-[1.5px] border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-base">
+          <select value={zikrId} onChange={(e) => { setZikrId(e.target.value); setSel(new Set()); setTakeStr(''); }} className="w-full h-12 px-3 rounded-xl border-[1.5px] border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-base">
             {zikrs.map((z) => <option key={z.id} value={z.id}>{isAr ? z.name_ar : z.name_fr}</option>)}
           </select>
         </div>
@@ -219,13 +287,14 @@ export default function CheikhRedistributePage() {
 
       <section className={`${box} space-y-3`}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h3 className="text-lg font-semibold">{isAr ? 'التقدم حسب الدورة' : 'Avancement par cycle'}</h3>
+          <h3 className="text-lg font-semibold">{isAr ? '1. ما الذي نسترجعه؟' : '1. Ce que vous reprenez'}</h3>
           <span className="flex flex-wrap gap-2 text-sm font-semibold">
-            <button type="button" className="h-10 px-3 rounded-lg border border-[var(--border-subtle)] text-[var(--status-late)]" onClick={() => setCycles(new Set(columns.filter((c) => c !== STAY && c < today && colRemaining(c) > 0)))}>{isAr ? 'الأيام المتأخرة' : 'Jours en retard'}</button>
-            <button type="button" className="h-10 px-3 rounded-lg border border-[var(--border-subtle)]" onClick={() => setCycles(new Set(columns.filter((c) => colRemaining(c) > 0)))}>{isAr ? 'كل الأيام' : 'Tous les jours'}</button>
-            <button type="button" className="h-10 px-3 rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)]" onClick={() => setCycles(new Set())}>{isAr ? 'مسح' : 'Effacer'}</button>
+            <button type="button" className="h-10 px-3 rounded-lg border border-[var(--border-subtle)] text-[var(--status-late)]" onClick={() => pickCells((_, c) => isLate(c))}>{isAr ? 'كل المتأخر' : 'Tout le retard'}</button>
+            <button type="button" className="h-10 px-3 rounded-lg border border-[var(--border-subtle)]" onClick={() => pickCells(() => true)}>{isAr ? 'كل المتبقي' : 'Tout le reste'}</button>
+            <button type="button" className="h-10 px-3 rounded-lg border border-[var(--border-subtle)] text-[var(--text-secondary)]" onClick={() => setSel(new Set())}>{isAr ? 'مسح' : 'Effacer'}</button>
           </span>
         </div>
+        <p className="text-sm text-[var(--text-secondary)]">{isAr ? 'المس خانة لاختيارها، أو اختر يومًا كاملًا من رأس العمود.' : 'Touchez une case (une personne, un jour) pour la reprendre, ou cochez un jour entier en haut de colonne.'}</p>
         <div className="flex flex-wrap gap-2 text-xs">
           <span className="px-2 py-1 rounded bg-[var(--status-ok-soft)] text-[var(--status-ok)]">{isAr ? 'مكتمل' : 'Terminé'}</span>
           <span className="px-2 py-1 rounded bg-[var(--status-offline-soft)] text-[var(--status-offline)]">{isAr ? 'جارٍ' : 'En cours'}</span>
@@ -244,8 +313,8 @@ export default function CheikhRedistributePage() {
                     const rem = colRemaining(c);
                     return (
                       <th key={c} className="font-semibold min-w-20">
-                        <label className={`flex flex-col items-center gap-1 rounded-lg py-1.5 ${rem > 0 ? 'cursor-pointer' : 'opacity-50'} ${cycles.has(c) ? 'bg-[var(--accent-primary-soft)]' : ''}`}>
-                          <input type="checkbox" className={chk} disabled={rem === 0} checked={cycles.has(c)} onChange={() => setCycles(toggle(cycles, c))} />
+                        <label className={`flex flex-col items-center gap-1 rounded-lg py-1.5 ${rem > 0 ? 'cursor-pointer' : 'opacity-50'} ${colChecked(c) ? 'bg-[var(--accent-primary-soft)]' : ''}`}>
+                          <input type="checkbox" className={chk} disabled={rem === 0} checked={colChecked(c)} onChange={() => toggleCol(c)} />
                           <span>{colLabel(c)}</span>
                           <span className="text-[11px] font-normal text-[var(--text-secondary)]">{rem > 0 ? `${isAr ? 'متبقٍّ' : 'reste'} ${nf(rem)}` : '✓'}</span>
                         </label>
@@ -260,10 +329,15 @@ export default function CheikhRedistributePage() {
                     <td className="pe-3 font-medium whitespace-nowrap">{m.full_name || m.phone_e164}</td>
                     {columns.map((c) => {
                       const cell = cells.get(`${m.id}|${c}`);
-                      const sel = cycles.has(c) && cell && cell.remaining > 0;
+                      const k = `${m.id}|${c}`;
+                      const can = !!cell && cell.remaining > 0;
+                      const on = can && sel.has(k);
                       return (
-                        <td key={c} className={`text-center rounded-lg px-2 py-2 ${cellStyle(cell, c)} ${sel ? 'ring-2 ring-[var(--accent-primary)]' : ''}`}>
-                          {cell ? <>{nf(cell.done)}<span className="opacity-60">/{nf(cell.target)}</span></> : '—'}
+                        <td key={c} className={`p-0 rounded-lg ${cellStyle(cell, c)} ${on ? 'ring-2 ring-[var(--accent-primary)]' : ''}`}>
+                          <button type="button" disabled={!can} onClick={() => setSel(toggle(sel, k))} className="w-full px-2 py-2 text-center disabled:cursor-default">
+                            {cell ? <>{nf(cell.done)}<span className="opacity-60">/{nf(cell.target)}</span></> : '—'}
+                            {on && <span className="block text-[11px] font-semibold">−{nf(cell.remaining)}</span>}
+                          </button>
                         </td>
                       );
                     })}
@@ -273,49 +347,79 @@ export default function CheikhRedistributePage() {
             </table>
           </div>
         )}
+        <div className="grid sm:grid-cols-2 gap-4 pt-1">
+          <div>
+            <label className="block text-sm font-semibold text-[var(--text-secondary)] mb-1.5">{isAr ? 'الكمية المسترجعة' : 'Quantité à reprendre'}</label>
+            <input type="number" min={0} inputMode="numeric" value={takeStr} placeholder={nf(totalRemaining)} onChange={(e) => setTakeStr(e.target.value)} className="w-full h-12 px-3 rounded-xl border-[1.5px] border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-base tabular-nums font-bold" />
+            <p className="text-xs text-[var(--text-secondary)] mt-1">{isAr ? `فارغ = كل المتبقي المحدد (${nf(totalRemaining)}).` : `Vide = tout le reste coché (${nf(totalRemaining)}).`}</p>
+          </div>
+        </div>
       </section>
 
       <section className={`${box} space-y-4`}>
-        <h3 className="text-lg font-semibold">{isAr ? 'الوجهة' : 'Destination du reste'}</h3>
-        <div className="grid sm:grid-cols-2 gap-4">
-          <div>
-            <label className="block text-sm font-semibold text-[var(--text-secondary)] mb-1.5">{isAr ? 'نسبة الاحتياطي (%)' : 'Part envoyée à la Réserve (%)'}</label>
-            <input type="number" min={0} max={100} inputMode="numeric" value={toPotPct} onChange={(e) => setToPotPct(e.target.value)} className="w-full h-12 px-3 rounded-xl border-[1.5px] border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-base font-bold tabular-nums" />
-            <p className="text-xs text-[var(--text-secondary)] mt-1">{isAr ? '100 = كل المتبقي إلى الاحتياطي.' : '100 = tout à la Réserve. Moins = le reste est réparti à parts égales entre les destinataires.'}</p>
+        <h3 className="text-lg font-semibold">{isAr ? '2. لمن نعطيه؟' : '2. À qui le donner'}</h3>
+        <div>
+          <div className="flex items-center justify-between mb-2">
+            <span className="text-sm font-semibold text-[var(--text-secondary)]">{isAr ? 'المستلمون' : 'Destinataires'} ({recList.length})</span>
+            <span className="flex gap-3 text-sm font-semibold">
+              <button type="button" className="text-[var(--accent-primary)]" onClick={() => setRecipients(new Set(members.filter((m) => !sourceIds.has(m.id)).map((m) => m.id)))}>{isAr ? 'الكل' : 'Tous les autres'}</button>
+              <button type="button" className="text-[var(--text-secondary)]" onClick={() => setRecipients(new Set())}>{isAr ? 'لا أحد' : 'Aucun'}</button>
+            </span>
           </div>
-          {pct < 100 && (
-            <div>
-              <label className="block text-sm font-semibold text-[var(--text-secondary)] mb-1.5">{isAr ? 'يوم التطبيق (اختياري)' : 'Jour d’application (optionnel)'}</label>
-              <input type="date" min={ziyara?.start_date} max={ziyara?.end_date} value={destDay} onChange={(e) => setDestDay(e.target.value)} className="w-full h-12 px-3 rounded-xl border-[1.5px] border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-base tabular-nums" />
-            </div>
-          )}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 max-h-56 overflow-y-auto">
+            {members.map((m) => {
+              const src = sourceIds.has(m.id);
+              return (
+                <label key={m.id} className={`flex items-center gap-3 min-h-11 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm ${src ? 'opacity-40' : ''}`}>
+                  <input type="checkbox" className={chk} disabled={src} checked={!src && recipients.has(m.id)} onChange={() => setRecipients(toggle(recipients, m.id))} />
+                  {m.full_name || m.phone_e164}{src && <span className="text-xs">({isAr ? 'مصدر' : 'repris'})</span>}
+                </label>
+              );
+            })}
+          </div>
         </div>
-        {pct < 100 && (
-          <div>
-            <div className="flex items-center justify-between mb-2">
-              <span className="text-sm font-semibold text-[var(--text-secondary)]">{isAr ? 'المستلمون' : 'Destinataires'} ({recipients.size})</span>
-              <span className="flex gap-3 text-sm font-semibold">
-                <button type="button" className="text-[var(--accent-primary)]" onClick={() => setRecipients(new Set(members.map((m) => m.id)))}>{isAr ? 'الكل' : 'Tous'}</button>
-                <button type="button" className="text-[var(--text-secondary)]" onClick={() => setRecipients(new Set())}>{isAr ? 'لا أحد' : 'Aucun'}</button>
-              </span>
+
+        {recList.length > 0 && (
+          <div className="space-y-3">
+            <div className="flex gap-1 bg-[var(--bg-surface)] p-1 rounded-xl w-fit">
+              <button type="button" onClick={() => setMode('equal')} className={`h-10 px-4 rounded-lg text-sm font-semibold ${mode === 'equal' ? 'bg-[var(--accent-primary)] text-[var(--text-on-accent)]' : ''}`}>{isAr ? 'بالتساوي' : 'À parts égales'}</button>
+              <button type="button" onClick={() => setMode('custom')} className={`h-10 px-4 rounded-lg text-sm font-semibold ${mode === 'custom' ? 'bg-[var(--accent-primary)] text-[var(--text-on-accent)]' : ''}`}>{isAr ? 'أحدد لكل شخص' : 'Je choisis pour chacun'}</button>
             </div>
-            <MemberList value={recipients} onChange={setRecipients} />
+            <div className="grid sm:grid-cols-2 gap-2">
+              {recList.map((m) => (
+                <div key={m.id} className="flex items-center gap-3 min-h-12 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)]">
+                  <span className="flex-1 text-sm font-medium truncate">{m.full_name || m.phone_e164}</span>
+                  {mode === 'equal'
+                    ? <span className="font-bold tabular-nums">+{nf(recQty.get(m.id) ?? 0)}</span>
+                    : <input type="number" min={0} inputMode="numeric" value={qty[m.id] ?? ''} placeholder="0" onChange={(e) => setQty({ ...qty, [m.id]: e.target.value })} className="w-28 h-10 px-2 rounded-lg border-[1.5px] border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-end font-bold tabular-nums" />}
+                </div>
+              ))}
+            </div>
           </div>
         )}
+
+        <div className="grid sm:grid-cols-2 gap-4">
+          <div>
+            <label className="block text-sm font-semibold text-[var(--text-secondary)] mb-1.5">{isAr ? 'يُضاف في يوم' : 'Ajouté chez eux le'}</label>
+            <input type="date" min={ziyara?.start_date} max={ziyara?.end_date} value={destDay} onChange={(e) => setDestDay(e.target.value)} className="w-full h-12 px-3 rounded-xl border-[1.5px] border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-base tabular-nums" />
+          </div>
+          <div>
+            <label className="flex items-center gap-3 text-sm font-semibold text-[var(--text-secondary)] mb-1.5">
+              <input type="checkbox" className={chk} checked={useReserve} onChange={(e) => setUseReserve(e.target.checked)} />
+              {isAr ? 'إرسال جزء إلى الاحتياطي' : 'Envoyer une partie à la Réserve'}
+            </label>
+            {useReserve && <input type="number" min={0} inputMode="numeric" value={reserveStr} placeholder="0" onChange={(e) => setReserveStr(e.target.value)} className="w-full h-12 px-3 rounded-xl border-[1.5px] border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-base tabular-nums font-bold" />}
+          </div>
+        </div>
+
         <div className="rounded-xl bg-[var(--bg-surface)] border border-[var(--border-subtle)] p-4 text-sm space-y-1.5 tabular-nums">
           <div className="font-semibold">{isAr ? 'معاينة' : 'Aperçu'}</div>
-          {plan.length === 0 ? (
-            <div className="text-[var(--text-secondary)]">{isAr ? 'اختر أيامًا بها متبقٍّ.' : 'Cochez des jours qui ont un reste.'}</div>
-          ) : (
-            <>
-              <div>{isAr ? 'أهداف:' : 'Cycles :'} <b>{plan.length}</b> · {isAr ? 'المتبقي:' : 'Reste total :'} <b>{nf(totalRemaining)}</b></div>
-              <div>{isAr ? 'إلى الاحتياطي:' : 'Vers la Réserve :'} <b>{nf(planPot)}</b> · {isAr ? 'إلى الأعضاء:' : 'Vers les membres :'} <b>{nf(totalRemaining - planPot)}</b></div>
-              {needsRecipients && <div className="text-[var(--status-late)] font-semibold">{isAr ? 'اختر مستلمًا.' : 'Choisissez au moins un destinataire.'}</div>}
-            </>
-          )}
+          <div>{isAr ? 'مسترجع:' : 'Repris :'} <b>{nf(take)}</b>{selectedCells.length > 0 && <> · {isAr ? 'من' : 'sur'} {selectedCells.length} {isAr ? 'خانة' : 'case(s)'}</>}</div>
+          <div>{isAr ? 'إلى الأعضاء:' : 'Aux membres :'} <b>{nf(given - reserve)}</b>{reserve > 0 && <> · {isAr ? 'إلى الاحتياطي:' : 'Réserve :'} <b>{nf(reserve)}</b></>}</div>
+          {problem ? <div className="text-[var(--status-late)] font-semibold">{problem}</div> : <div className="text-[var(--status-ok)] font-semibold">{isAr ? 'جاهز.' : 'Tout est attribué. Prêt.'}</div>}
         </div>
-        <button type="button" onClick={run} disabled={busy || plan.length === 0 || needsRecipients} className="h-12 px-6 rounded-xl bg-[var(--accent-primary)] text-[var(--text-on-accent)] font-semibold disabled:opacity-50">
-          {busy ? '…' : isAr ? 'تنفيذ' : 'Lancer la redistribution'}
+        <button type="button" onClick={run} disabled={busy || !!problem || plan.length === 0} className="h-12 px-6 rounded-xl bg-[var(--accent-primary)] text-[var(--text-on-accent)] font-semibold disabled:opacity-50">
+          {busy ? '…' : isAr ? 'تنفيذ' : 'Réattribuer'}
         </button>
       </section>
 

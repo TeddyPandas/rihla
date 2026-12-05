@@ -2,6 +2,7 @@
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
+import { QuranDashCard } from '@/components/admin/quran-dash-card';
 import { createClient } from '@/lib/supabase/client';
 import { getManagedZiyara, pickMemberRow } from '@/lib/ziyara/current';
 import { useAppShell } from '@/components/providers/app-shell-provider';
@@ -482,6 +483,8 @@ export default function CheikhRealtimeDashboard() {
         </section>
       )}
 
+      <QuranDashCard isAr={isAr} />
+
       <section className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4 space-y-3">
         <div className="flex items-center justify-between">
           <h2 className="font-display text-lg font-bold text-[var(--status-late)]">
@@ -513,8 +516,11 @@ export default function CheikhRealtimeDashboard() {
                   <span className="text-xs text-[var(--text-secondary)] mx-2">•</span>
                   <span className="text-xs font-medium">{isAr ? row.zikr.name_ar : row.zikr.name_fr}</span>
                 </div>
-                <span className="font-bold text-[var(--status-late)]">
-                  -{row.remaining.toLocaleString()}
+                <span className="flex items-center gap-2">
+                  <span className="font-bold text-[var(--status-late)]">-{row.remaining.toLocaleString()}</span>
+                  <Link href={`/admin/redistribute?member=${row.member.id}&zikr=${row.zikr.id}`} className="h-9 px-3 rounded-lg border-[1.5px] border-[var(--accent-primary)] text-[var(--accent-primary)] text-xs font-semibold flex items-center">
+                    {isAr ? 'إعادة إسناد' : 'Réattribuer'}
+                  </Link>
                 </span>
               </div>
             ))}

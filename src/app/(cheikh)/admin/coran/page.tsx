@@ -72,6 +72,17 @@ export default function AdminQuranPage() {
   const inp = 'h-12 px-3 rounded-xl border-[1.5px] border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-base';
   const doneCount = grid.filter((g) => g.done).length;
   const assignedCount = grid.filter((g) => g.member_id).length;
+  const today = new Date().toISOString().slice(0, 10);
+  const ended = !!range && range.to < today;
+  const name = (id?: string | null) => { const m = members.find((x) => x.id === id); return m ? m.full_name || m.phone_e164 : ''; };
+  const perMember = members
+    .map((m) => { const mine = grid.filter((g) => g.member_id === m.id); return { m, assigned: mine.length, done: mine.filter((g) => g.done).length }; })
+    .filter((x) => x.assigned > 0)
+    .sort((a, b) => b.done / b.assigned - a.done / a.assigned);
+  const lateJuz = ended ? grid.filter((g) => g.member_id && !g.done) : [];
+  const tile = (g: JuzRow) => g.done ? 'bg-[var(--status-ok)] text-white'
+    : g.member_id ? (ended ? 'bg-[var(--status-late-soft)] text-[var(--status-late)] ring-1 ring-[var(--status-late)]' : 'bg-[var(--accent-gold-soft)] text-[var(--accent-gold-text)]')
+    : 'bg-[var(--bg-surface)] text-[var(--text-secondary)]';
 
   return (
     <div className="space-y-6">
@@ -94,11 +105,68 @@ export default function AdminQuranPage() {
         <div className="flex items-center justify-between gap-2">
           <button type="button" disabled={cycle <= 1} onClick={() => { const c = cycle - 1; setCycle(c); if (z) void loadGrid(z.id, c); }} className="h-12 w-12 rounded-xl border-[1.5px] border-[var(--border-subtle)] disabled:opacity-40">‹</button>
           <div className="text-center">
-            <div className="font-bold">{isAr ? `الختمة ${cycle} / ${total}` : `Coran n° ${cycle} / ${total}`}</div>
-            {range && <div className="text-xs text-[var(--text-secondary)] tabular-nums">{range.from} → {range.to}</div>}
+            <h2 className="font-bold">{isAr ? `تقدّم الختمة ${cycle} / ${total}` : `Avancement · Coran n° ${cycle} / ${total}`}</h2>
+            {range && <div className="text-xs text-[var(--text-secondary)] tabular-nums">{range.from} → {range.to}{ended ? (isAr ? ' · انتهت' : ' · période terminée') : ''}</div>}
           </div>
           <button type="button" disabled={cycle >= total} onClick={() => { const c = cycle + 1; setCycle(c); if (z) void loadGrid(z.id, c); }} className="h-12 w-12 rounded-xl border-[1.5px] border-[var(--border-subtle)] disabled:opacity-40">›</button>
         </div>
+        <div className="rounded-2xl bg-[var(--hero-bg)] text-[var(--hero-text)] p-4">
+          <div className="flex items-baseline gap-2"><span className="text-3xl font-semibold tabular-nums">{doneCount} / 30</span><span className="text-sm">{isAr ? 'جزءًا منجزًا' : 'juz terminés'}</span>
+            <span className="ms-auto text-sm tabular-nums opacity-80">{Math.round((doneCount / 30) * 100)} %</span></div>
+          <div className="mt-2 h-2.5 rounded-full bg-white/15 overflow-hidden"><div className="h-full rounded-full bg-[var(--hero-accent)]" style={{ width: `${(doneCount / 30) * 100}%` }} /></div>
+          <div className="mt-1.5 text-xs opacity-80 tabular-nums">{isAr ? `${assignedCount} مُسند من 30` : `${assignedCount} attribués sur 30`}{lateJuz.length > 0 ? (isAr ? ` · ${lateJuz.length} متأخر` : ` · ${lateJuz.length} en retard`) : ''}</div>
+        </div>
+        <div className="grid grid-cols-6 sm:grid-cols-10 gap-1.5">
+          {grid.map((g) => (
+            <div key={g.juz} title={name(g.member_id)} className={`rounded-lg p-1 text-center leading-tight ${tile(g)}`}>
+              <div className="text-sm font-bold tabular-nums">{g.juz}</div>
+              <div className="text-[10px] truncate">{g.member_id ? name(g.member_id).split(' ')[0] : (isAr ? 'حرّ' : 'libre')}</div>
+            </div>
+          ))}
+        </div>
+        <div className="flex flex-wrap gap-2 text-xs">
+          <span className="px-2 py-1 rounded bg-[var(--status-ok)] text-white">{isAr ? 'منجز' : 'Terminé'}</span>
+          <span className="px-2 py-1 rounded bg-[var(--accent-gold-soft)] text-[var(--accent-gold-text)]">{isAr ? 'قيد القراءة' : 'À lire'}</span>
+          <span className="px-2 py-1 rounded bg-[var(--status-late-soft)] text-[var(--status-late)]">{isAr ? 'متأخر' : 'En retard'}</span>
+          <span className="px-2 py-1 rounded bg-[var(--bg-surface)]">{isAr ? 'حرّ' : 'Libre'}</span>
+        </div>
+      </section>
+
+      {perMember.length > 0 && (
+        <section className={sec}>
+          <h2 className="text-lg font-bold">{isAr ? 'حسب الشخص' : 'Par personne'}</h2>
+          <div className="space-y-2.5">
+            {perMember.map(({ m, assigned, done }) => (
+              <div key={m.id}>
+                <div className="flex text-sm"><span className="font-semibold flex-1 truncate">{m.full_name || m.phone_e164}</span><span className="tabular-nums">{done} / {assigned}</span></div>
+                <div className="mt-1 h-2.5 rounded-full bg-[var(--bg-surface)] overflow-hidden"><div className="h-full rounded-full" style={{ width: `${(done / assigned) * 100}%`, backgroundColor: done === assigned ? 'var(--status-ok)' : 'var(--accent-gold)' }} /></div>
+              </div>
+            ))}
+          </div>
+        </section>
+      )}
+
+      {lateJuz.length > 0 && (
+        <section className={`${sec} border-[var(--status-late)]`}>
+          <h2 className="text-lg font-bold text-[var(--status-late)]">{isAr ? `أجزاء متأخرة (${lateJuz.length})` : `Juz en retard (${lateJuz.length})`}</h2>
+          <p className="text-sm text-[var(--text-secondary)]">{isAr ? 'انتهت الفترة ولم تُقرأ هذه الأجزاء. أسندها إلى شخص آخر.' : 'La période est finie et ces juz ne sont pas lus. Réattribuez-les à quelqu’un d’autre.'}</p>
+          <ul className="divide-y divide-[var(--border-subtle)]">
+            {lateJuz.map((g) => (
+              <li key={g.juz} className="py-2 flex flex-wrap items-center gap-3">
+                <span className="w-16 font-bold tabular-nums">{isAr ? `ج ${g.juz}` : `Juz ${g.juz}`}</span>
+                <span className="text-sm text-[var(--text-secondary)] flex-1 min-w-24">{name(g.member_id)}</span>
+                <select className={`${inp} min-w-0`} value="" onChange={(e) => e.target.value && assign(g.juz, e.target.value)} aria-label={isAr ? 'إعادة إسناد' : `Réattribuer le juz ${g.juz}`}>
+                  <option value="">{isAr ? 'إعادة إسناد إلى…' : 'Réattribuer à…'}</option>
+                  {members.filter((m) => m.id !== g.member_id).map((m) => <option key={m.id} value={m.id}>{m.full_name || m.phone_e164}</option>)}
+                </select>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
+
+      <section className={sec}>
+        <h2 className="text-lg font-bold">{isAr ? 'إسناد الأجزاء' : 'Attribution des juz'}</h2>
         <div className="text-sm text-[var(--text-secondary)] tabular-nums">{isAr ? `${assignedCount} مُسند · ${doneCount} منجز من 30` : `${assignedCount} attribués · ${doneCount} terminés sur 30`}</div>
         <button type="button" onClick={autoDistribute} className="h-12 px-5 rounded-xl border-[1.5px] border-[var(--accent-primary)] text-[var(--accent-primary)] font-semibold">{isAr ? 'توزيع تلقائي للأجزاء الحرّة' : 'Répartir automatiquement les juz libres'}</button>
         <ul className="divide-y divide-[var(--border-subtle)]">

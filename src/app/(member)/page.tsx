@@ -418,14 +418,6 @@ export default function MemberProgramPage() {
                       style={{ width: `${pct}%`, backgroundColor: completed ? 'var(--status-ok)' : 'var(--accent-gold)' }}
                     />
                   </div>
-                  {gs && (
-                    <div className="flex items-center justify-between text-[11px] text-[var(--text-secondary)] tabular-nums opacity-80">
-                      <span>{zikr.scope === 'stay' ? (isAr ? 'المجموعة (كل الزيارة)' : 'Groupe (tout le séjour)') : (isAr ? 'المجموعة (الزيارة كاملة)' : 'Groupe (séjour entier)')}</span>
-                      <span dir="ltr">
-                        {nf(gs.totalDonePersonal + gs.totalDonePot)} / {nf(gs.totalInitialTarget)}
-                      </span>
-                    </div>
-                  )}
                 </button>
               );
             })}
