@@ -291,16 +291,15 @@ export default function CheikhRealtimeDashboard() {
   const SLOT_AR: Record<string, string> = { morning: 'الصباح', fajr: 'بعد الفجر', dhuhr: 'بعد الظهر', asr: 'بعد العصر', maghrib: 'بعد المغرب', isha: 'بعد العشاء', night: 'الليل', anytime: 'خلال اليوم' };
   const dayLabel = (d: string | null) => d === null ? (isAr ? 'الزيارة' : 'séjour')
     : new Date(d + 'T12:00:00Z').toLocaleDateString(isAr ? 'ar-u-nu-latn' : 'fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' });
-  const LateGroup = ({ gr, tone }: { gr: { member: MemberItem; rows: { zikr: ZikrItem; date: string | null; slot: string | null; remaining: number }[]; total: number }; tone: 'late' | 'todo' }) => (
-    <div className="rounded-xl border border-[var(--border-subtle)] p-3">
-      <div className="flex items-center gap-2">
+  const lateGroup = (gr: { member: MemberItem; rows: { zikr: ZikrItem; date: string | null; slot: string | null; remaining: number }[]; total: number }, tone: 'late' | 'todo') => (
+    <details key={`${tone}-${gr.member.id}-${filterMember}`} open={filterMember !== 'ALL'} className="group rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
+      <summary className="list-none cursor-pointer select-none min-h-12 px-3 flex items-center gap-2 [&::-webkit-details-marker]:hidden">
+        <span aria-hidden="true" className="text-[var(--text-secondary)] transition-transform group-open:rotate-90">›</span>
         <span className="font-semibold flex-1 min-w-0 truncate">{gr.member.full_name || gr.member.phone_e164}</span>
-        <span className={`text-sm font-bold tabular-nums ${tone === 'late' ? 'text-[var(--status-late)]' : 'text-[var(--text-secondary)]'}`}>{gr.rows.length} · −{gr.total.toLocaleString('fr-FR')}</span>
-        {tone === 'late' && (
-          <Link href={`/admin/redistribute?member=${gr.member.id}`} className="h-9 px-3 rounded-lg bg-[var(--accent-primary)] text-[var(--text-on-accent)] text-xs font-semibold flex items-center">{isAr ? 'إعادة إسناد الكل' : 'Tout réattribuer'}</Link>
-        )}
-      </div>
-      <ul className="mt-2 divide-y divide-[var(--border-subtle)]">
+        <span className="text-xs text-[var(--text-secondary)] tabular-nums">{gr.rows.length} {isAr ? 'سطر' : gr.rows.length > 1 ? 'lignes' : 'ligne'}</span>
+        <span className={`text-sm font-bold tabular-nums ${tone === 'late' ? 'text-[var(--status-late)]' : 'text-[var(--text-secondary)]'}`}>−{gr.total.toLocaleString('fr-FR')}</span>
+      </summary>
+      <ul className="px-3 pb-2 divide-y divide-[var(--border-subtle)] border-t border-[var(--border-subtle)]">
         {gr.rows.map((r, i) => (
           <li key={i} className="py-2 flex items-center gap-2 text-sm">
             <span className="min-w-0 flex-1">
@@ -316,7 +315,7 @@ export default function CheikhRealtimeDashboard() {
           </li>
         ))}
       </ul>
-    </div>
+    </details>
   );
 
   return (
@@ -561,8 +560,8 @@ export default function CheikhRealtimeDashboard() {
         {lateList.length === 0 ? (
           <p className="text-sm text-[var(--text-secondary)]">{isAr ? 'لا تأخير.' : 'Aucun retard pour les filtres choisis.'}</p>
         ) : (
-          <div className="space-y-3">
-            {lateList.map((gr) => <LateGroup key={gr.member.id} gr={gr} tone="late" />)}
+          <div className="space-y-2">
+            {lateList.map((gr) => lateGroup(gr, 'late'))}
           </div>
         )}
         {lateRows.todo.length > 0 && (
@@ -571,7 +570,7 @@ export default function CheikhRealtimeDashboard() {
               {isAr ? `ما بقي لليوم (${lateRows.todo.reduce((a, g) => a + g.rows.length, 0)})` : `À faire aujourd’hui, pas encore en retard (${lateRows.todo.reduce((a, g) => a + g.rows.length, 0)})`}
             </summary>
             <div className="space-y-3 pt-2">
-              {lateRows.todo.map((gr) => <LateGroup key={gr.member.id} gr={gr} tone="todo" />)}
+              {lateRows.todo.map((gr) => lateGroup(gr, 'todo'))}
             </div>
           </details>
         )}
