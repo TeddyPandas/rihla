@@ -68,6 +68,7 @@ export function CounterSheet({ zikr, target, done, arSize, submitting, onClose, 
         <div className="flex items-center gap-3">
           <button
             type="button"
+            data-tour="sheet-close"
             onClick={onClose}
             aria-label={isAr ? 'إغلاق' : 'Fermer'}
             className="h-12 w-12 shrink-0 rounded-full border-[1.5px] border-[var(--border-subtle)] flex items-center justify-center"
@@ -96,6 +97,7 @@ export function CounterSheet({ zikr, target, done, arSize, submitting, onClose, 
         <div className="flex justify-center">
           <button
             type="button"
+            data-tour="sheet-plus"
             onClick={() => push(1)}
             aria-label="+1"
             className="relative h-[232px] w-[232px] rounded-full active:scale-[0.98] transition-transform"
@@ -132,7 +134,7 @@ export function CounterSheet({ zikr, target, done, arSize, submitting, onClose, 
           </button>
         </div>
 
-        <div className="flex gap-2" dir="ltr">
+        <div data-tour="sheet-quick" className="flex gap-2" dir="ltr">
           <button
             type="button"
             onClick={() => { setConfirmOver(false); setStack((s) => s.slice(0, -1)); }}
@@ -152,6 +154,7 @@ export function CounterSheet({ zikr, target, done, arSize, submitting, onClose, 
         {remaining - draft > 0 && (
           <button
             type="button"
+            data-tour="sheet-rest"
             onClick={() => push(remaining - draft)}
             className="w-full h-12 rounded-xl bg-[var(--accent-gold-soft)] text-[var(--accent-gold-text)] font-bold text-sm tabular-nums"
           >
@@ -168,6 +171,7 @@ export function CounterSheet({ zikr, target, done, arSize, submitting, onClose, 
               setCustom('');
             }
           }}
+          data-tour="sheet-free"
           className="flex gap-2"
         >
           <input
@@ -209,6 +213,7 @@ export function CounterSheet({ zikr, target, done, arSize, submitting, onClose, 
 
         <button
           type="button"
+          data-tour="sheet-save"
           onClick={() => { if (over > 0 && !confirmOver) { setConfirmOver(true); return; } onSave(draft); }}
           disabled={draft <= 0 || submitting}
           className="w-full h-14 rounded-[14px] bg-[var(--accent-primary)] text-[var(--text-on-accent)] font-semibold text-[17px] disabled:opacity-45"

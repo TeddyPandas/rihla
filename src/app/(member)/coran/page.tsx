@@ -125,7 +125,7 @@ export default function MemberQuranPage() {
 
       {msg && <div role="status" className={`p-3.5 rounded-xl text-sm font-semibold ${msg.ok ? 'bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]' : 'bg-[var(--status-late-soft)] text-[var(--status-late)]'}`}>{msg.text}</div>}
 
-      <section className="space-y-3">
+      <section data-tour="coran-mine" className="space-y-3">
         <h2 className="text-sm font-semibold text-[var(--text-secondary)] px-1">{isAr ? 'أجزائي في هذه الفترة' : 'Mes juz pour cette période'}</h2>
         {myCycle.length === 0 ? (
           <div className={`${card} text-base text-[var(--text-secondary)]`}>
@@ -156,7 +156,7 @@ export default function MemberQuranPage() {
       </section>
 
       {settings?.selfPick && (
-        <section className={`${card} space-y-3`}>
+        <section data-tour="coran-free" className={`${card} space-y-3`}>
           <h2 className="text-base font-bold">{isAr ? 'اختر جزءًا حرًّا' : 'Choisir un juz libre'}</h2>
           {!isOnline ? (
             <p className="text-sm text-[var(--text-secondary)]">{isAr ? 'يلزم اتصال بالإنترنت لاختيار جزء.' : 'Il faut du réseau pour choisir un juz.'}</p>

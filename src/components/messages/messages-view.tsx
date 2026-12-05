@@ -235,7 +235,7 @@ export function MessagesView({ ziyaraId, isManager, isAr, myMemberId }: { ziyara
         </section>
       )}
       {!isManager && (
-        <section className={`${card} space-y-2`}>
+        <section data-tour="msg-new" className={`${card} space-y-2`}>
           <h2 className="font-bold">{isAr ? 'اكتب إلى مسؤول' : 'Écrire à un gestionnaire'}</h2>
           <p className="text-xs text-[var(--text-secondary)]">{isAr ? 'رسالتك خاصة: لا يراها إلا المسؤول الذي تختاره والمسؤول الرئيسي.' : 'Votre message est privé : seuls le gestionnaire choisi et le gestionnaire principal le voient.'}</p>
           <div className="flex flex-wrap gap-2">

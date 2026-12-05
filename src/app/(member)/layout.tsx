@@ -10,6 +10,7 @@ import { offlineDb } from '@/lib/offline/db';
 import { flushOutboxAndPull } from '@/lib/offline/sync-engine';
 import { useSyncState } from '@/lib/offline/sync-state';
 import { SyncBadge } from '@/components/member/sync-badge';
+import { MemberTour } from '@/components/member/tour';
 import { createClient } from '@/lib/supabase/client';
 import { getManagedZiyara, pickMemberRow } from '@/lib/ziyara/current';
 import { useAppShell } from '@/components/providers/app-shell-provider';
@@ -163,6 +164,7 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
     { href: '/notifications', label: isAr ? 'التنبيهات والتذكيرات' : 'Notifications et rappels', icon: ICONS.bell, badge: notifBadge },
     { href: '/biographie', label: isAr ? 'السير' : 'Biographies', icon: ICONS.book },
     { href: '/profil', label: t.navProfile, icon: ICONS.user },
+    { href: '/#guide', label: isAr ? 'دليل التطبيق' : 'Guide de l’application', icon: ICONS.info },
   ];
   const menuActive = drawerItems.some((d) => pathname.startsWith(d.href));
 
@@ -241,6 +243,7 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
               <Link
                 key={item.href}
                 href={item.href}
+                data-tour={`nav-${item.href.slice(1) || 'home'}`}
                 aria-current={active ? 'page' : undefined}
                 className={`h-[72px] flex flex-col items-center justify-center gap-1 text-[13px] font-semibold text-center leading-tight transition-colors ${
                   active ? 'text-[var(--accent-primary)]' : 'text-[var(--text-secondary)]'
@@ -257,6 +260,7 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
           <button
             type="button"
             onClick={() => setMenuOpen(true)}
+            data-tour="menu"
             aria-haspopup="dialog"
             aria-expanded={menuOpen}
             className={`h-[72px] flex flex-col items-center justify-center gap-1 text-[13px] font-semibold ${
@@ -308,7 +312,7 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
                 <Link
                   key={item.href}
                   href={item.href}
-                  onClick={() => setMenuOpen(false)}
+                  onClick={() => { setMenuOpen(false); if (item.href === '/#guide') window.dispatchEvent(new Event('ziyara:tour')); }}
                   aria-current={active ? 'page' : undefined}
                   className={`min-h-[68px] rounded-2xl border-[1.5px] px-4 flex items-center gap-4 text-lg font-semibold ${
                     active
@@ -325,6 +329,7 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
           </div>
         </aside>
       </div>
+      <MemberTour isAr={isAr} ready={!!profile?.ziyaraId} />
     </div>
   );
 }
