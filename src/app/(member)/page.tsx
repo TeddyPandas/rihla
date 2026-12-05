@@ -1,6 +1,6 @@
 'use client';
 
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { useLiveQuery } from 'dexie-react-hooks';
@@ -313,10 +313,24 @@ export default function MemberProgramPage() {
     }
     return cur;
   }, [selectedDate, fesToday, prayerTimes]);
+  // Ordre d'affichage : Maintenant → Dans la journée → En retard → Plus tard → créneaux entièrement faits.
+  const PRAYER_IDX: Record<string, number> = { morning: 0, fajr: 1, dhuhr: 2, asr: 3, maghrib: 4, isha: 5, night: 6 };
+  const slotPhase = useCallback((slot: TimeSlot): 'now' | 'free' | 'late' | 'later' => {
+    if (slot === 'anytime') return 'free';
+    if (slot === nowSlot) return 'now';
+    if (selectedDate < fesToday) return 'late';
+    if (selectedDate > fesToday) return 'later';
+    const cur = nowSlot ? PRAYER_IDX[nowSlot] : 0;
+    return (PRAYER_IDX[slot] ?? 9) < cur ? 'late' : 'later';
+  }, [nowSlot, selectedDate, fesToday]); // eslint-disable-line react-hooks/exhaustive-deps
   const orderedSlots = useMemo(() => {
-    const i = groupedBySlot.findIndex((g) => g.slot === nowSlot);
-    return i <= 0 ? groupedBySlot : [groupedBySlot[i], ...groupedBySlot.slice(0, i), ...groupedBySlot.slice(i + 1)];
-  }, [groupedBySlot, nowSlot]);
+    const rank = { now: 0, free: 1, late: 2, later: 3 } as const;
+    const allDone = (g: { items: CardView[] }) => g.items.every((c) => c.remaining === 0);
+    return [...groupedBySlot].sort((a, b) =>
+      (allDone(a) ? 1 : 0) - (allDone(b) ? 1 : 0) ||
+      rank[slotPhase(a.slot)] - rank[slotPhase(b.slot)] ||
+      SLOT_ORDER.indexOf(a.slot) - SLOT_ORDER.indexOf(b.slot));
+  }, [groupedBySlot, slotPhase]);
   // Cible du guide : la première carte encore à faire.
   const tourKey = (orderedSlots.flatMap((g) => g.items).find((c) => c.remaining > 0) ?? orderedSlots[0]?.items[0])?.key;
 
@@ -441,6 +455,8 @@ export default function MemberProgramPage() {
             <section key={slot} className="space-y-3">
               <h2 className="text-sm font-semibold text-[var(--text-secondary)] px-1 flex items-center gap-2">
                 {isNow && <span className="px-2 py-0.5 rounded-full bg-[var(--accent-primary)] text-[var(--text-on-accent)] text-xs">{isAr ? 'الآن' : 'Maintenant'}</span>}
+                {!isNow && pending.length > 0 && slotPhase(slot) === 'late' && <span className="px-2 py-0.5 rounded-full bg-[var(--status-late-soft)] text-[var(--status-late)] text-xs">{isAr ? 'متأخر' : 'En retard'}</span>}
+                {!isNow && pending.length > 0 && slotPhase(slot) === 'later' && selectedDate === fesToday && <span className="px-2 py-0.5 rounded-full bg-[var(--bg-surface)] text-xs">{isAr ? 'لاحقًا' : 'Plus tard'}</span>}
                 {t.slots[slot]}
               </h2>
               {pending.map((card) => renderCard(card))}
