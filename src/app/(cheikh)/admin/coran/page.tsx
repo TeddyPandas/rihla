@@ -19,7 +19,8 @@ export default function AdminQuranPage() {
   const [cycle, setCycle] = useState(1);
   const [grid, setGrid] = useState<JuzRow[]>([]);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
-  const [pick, setPick] = useState<number | null>(null);
+  const [picks, setPicks] = useState<Set<number>>(new Set());
+  const [busyAssign, setBusyAssign] = useState(false);
 
   const loadGrid = useCallback(async (zid: string, c: number) => {
     const { data, error } = await createClient().rpc('quran_cycle_state', { p_ziyara_id: zid, p_cycle: c });
@@ -76,6 +77,29 @@ export default function AdminQuranPage() {
   const today = new Date().toISOString().slice(0, 10);
   const ended = !!range && range.to < today;
   const name = (id?: string | null) => { const m = members.find((x) => x.id === id); return m ? m.full_name || m.phone_e164 : ''; };
+  // Nom court affiché sous chaque juz : le prénom s'il est unique dans le groupe, sinon le nom complet.
+  const firstCount = new Map<string, number>();
+  members.forEach((m) => { const f = (m.full_name || m.phone_e164).split(' ')[0]; firstCount.set(f, (firstCount.get(f) ?? 0) + 1); });
+  const shortName = (id?: string | null) => { const n = name(id); const f = n.split(' ')[0]; return (firstCount.get(f) ?? 0) > 1 ? n : f; };
+  const togglePick = (j: number) => setPicks((p) => { const n = new Set(p); if (n.has(j)) n.delete(j); else n.add(j); return n; });
+  async function assignMany(memberId: string) {
+    if (!z || picks.size === 0) return;
+    setBusyAssign(true);
+    const supabase = createClient();
+    const errs: string[] = [];
+    for (const j of [...picks].sort((a, b) => a - b)) {
+      const cur = grid.find((g) => g.juz === j);
+      if ((cur?.member_id ?? '') === memberId) continue;
+      const { error } = memberId
+        ? await supabase.rpc('quran_assign', { p_ziyara_id: z.id, p_cycle: cycle, p_juz: j, p_member_id: memberId })
+        : await supabase.rpc('quran_unassign', { p_ziyara_id: z.id, p_cycle: cycle, p_juz: j });
+      if (error) errs.push(`Juz ${j} : ${error.message}`);
+    }
+    setBusyAssign(false);
+    setMsg(errs.length ? { ok: false, text: errs.join(' | ') } : { ok: true, text: isAr ? 'تم الإسناد.' : `${picks.size} juz ${memberId ? `attribué(s) à ${name(memberId)}` : 'libéré(s)'}.` });
+    setPicks(new Set());
+    await loadGrid(z.id, cycle);
+  }
   const perMember = members
     .map((m) => { const mine = grid.filter((g) => g.member_id === m.id); return { m, assigned: mine.length, done: mine.filter((g) => g.done).length }; })
     .filter((x) => x.assigned > 0)
@@ -119,30 +143,28 @@ export default function AdminQuranPage() {
         </div>
         <div className="grid grid-cols-6 sm:grid-cols-10 gap-1.5">
           {grid.map((g) => (
-            <button key={g.juz} type="button" onClick={() => setPick(pick === g.juz ? null : g.juz)} title={name(g.member_id)} className={`rounded-lg p-1 text-center leading-tight min-h-11 ${tile(g)} ${pick === g.juz ? 'ring-2 ring-[var(--accent-primary)] ring-offset-1' : ''}`}>
+            <button key={g.juz} type="button" onClick={() => togglePick(g.juz)} aria-pressed={picks.has(g.juz)} title={name(g.member_id)} className={`rounded-lg p-1 text-center leading-tight min-h-12 ${tile(g)} ${picks.has(g.juz) ? 'ring-[3px] ring-[var(--accent-primary)] ring-offset-1' : ''}`}>
               <div className="text-sm font-bold tabular-nums">{g.juz}</div>
-              <div className="text-[10px] truncate">{g.member_id ? name(g.member_id).split(' ')[0] : (isAr ? 'حرّ' : 'libre')}</div>
+              <div className="text-[10px] font-medium truncate">{g.member_id ? shortName(g.member_id) : (isAr ? 'حرّ' : 'libre')}</div>
             </button>
           ))}
         </div>
-        {pick !== null && (() => {
-          const g = grid.find((x) => x.juz === pick);
-          if (!g) return null;
-          return (
-            <div className="rounded-xl border-[1.5px] border-[var(--accent-primary)] bg-[var(--bg-canvas)] p-3 space-y-2">
-              <div className="flex items-center gap-2">
-                <span className="font-bold flex-1">{isAr ? `الجزء ${g.juz}` : `Juz ${g.juz}`} · <span className="font-normal text-[var(--text-secondary)]">{g.member_id ? `${name(g.member_id)}${g.done ? (isAr ? ' · منجز' : ' · terminé ✓') : ''}` : (isAr ? 'حرّ' : 'libre')}</span></span>
-                <button type="button" onClick={() => setPick(null)} aria-label={isAr ? 'إغلاق' : 'Fermer'} className="h-9 w-9 rounded-full border border-[var(--border-subtle)]">×</button>
-              </div>
-              <select className={`${inp} w-full`} value={g.member_id ?? ''} onChange={async (e) => { await assign(g.juz, e.target.value); setPick(null); }} aria-label={`Juz ${g.juz}`}>
-                <option value="">{isAr ? '— حرّ —' : '— libre (personne) —'}</option>
-                {members.map((m) => <option key={m.id} value={m.id}>{m.full_name || m.phone_e164}</option>)}
-              </select>
-              {g.done && <p className="text-xs text-[var(--text-secondary)]">{isAr ? 'تغيير الشخص يلغي «منجز».' : 'Changer de personne remet ce juz à « à lire ».'}</p>}
+        {picks.size > 0 && (
+          <div className="sticky bottom-24 z-10 rounded-xl border-[1.5px] border-[var(--accent-primary)] bg-[var(--bg-canvas)] p-3 space-y-2 shadow-lg">
+            <div className="flex items-center gap-2">
+              <span className="font-bold flex-1">{isAr ? `${picks.size} جزء محدد` : `${picks.size} juz sélectionné${picks.size > 1 ? 's' : ''}`} : <span className="font-normal tabular-nums">{[...picks].sort((x, y) => x - y).join(', ')}</span></span>
+              <button type="button" onClick={() => setPicks(new Set())} className="h-9 px-3 rounded-lg border border-[var(--border-subtle)] text-sm font-semibold">{isAr ? 'إلغاء' : 'Désélectionner'}</button>
             </div>
-          );
-        })()}
-        <p className="text-xs text-[var(--text-secondary)]">{isAr ? 'المس جزءًا لتغيير صاحبه.' : 'Touchez un juz pour choisir ou changer la personne.'}</p>
+            {picks.size === 1 && (() => { const g = grid.find((x) => x.juz === [...picks][0]); return g ? <div className="text-sm text-[var(--text-secondary)]">{g.member_id ? `${name(g.member_id)}${g.done ? (isAr ? ' · منجز' : ' · terminé ✓') : (isAr ? ' · قيد القراءة' : ' · à lire')}` : (isAr ? 'حرّ' : 'Libre')}</div> : null; })()}
+            <select disabled={busyAssign} className={`${inp} w-full`} value="" onChange={(e) => { if (e.target.value) void assignMany(e.target.value === '__free' ? '' : e.target.value); }} aria-label={isAr ? 'إسناد إلى' : 'Attribuer à'}>
+              <option value="">{busyAssign ? '…' : isAr ? 'إسناد إلى…' : 'Attribuer à…'}</option>
+              {members.map((m) => <option key={m.id} value={m.id}>{m.full_name || m.phone_e164}</option>)}
+              <option value="__free">{isAr ? '— جعلها حرّة —' : '— Rendre libre —'}</option>
+            </select>
+            {[...picks].some((j) => grid.find((g) => g.juz === j)?.done) && <p className="text-xs text-[var(--text-secondary)]">{isAr ? 'تغيير الشخص يلغي «منجز».' : 'Changer de personne remet un juz terminé à « à lire ».'}</p>}
+          </div>
+        )}
+        <p className="text-xs text-[var(--text-secondary)]">{isAr ? 'المس جزءًا أو أكثر ثم اختر الشخص.' : 'Touchez un ou plusieurs juz, puis choisissez la personne.'}</p>
         <div className="flex flex-wrap gap-2 text-xs">
           <span className="px-2 py-1 rounded bg-[var(--status-ok)] text-white">{isAr ? 'منجز' : 'Terminé'}</span>
           <span className="px-2 py-1 rounded bg-[var(--accent-gold-soft)] text-[var(--accent-gold-text)]">{isAr ? 'قيد القراءة' : 'À lire'}</span>
@@ -158,6 +180,11 @@ export default function AdminQuranPage() {
             {perMember.map(({ m, assigned, done }) => (
               <div key={m.id}>
                 <div className="flex text-sm"><span className="font-semibold flex-1 truncate">{m.full_name || m.phone_e164}</span><span className="tabular-nums">{done} / {assigned}</span></div>
+                <div className="mt-1 flex flex-wrap gap-1">
+                  {grid.filter((g) => g.member_id === m.id).map((g) => (
+                    <span key={g.juz} className={`min-w-8 h-7 px-1.5 rounded-md text-xs font-bold tabular-nums flex items-center justify-center ${tile(g)}`}>{g.juz}{g.done ? ' ✓' : ''}</span>
+                  ))}
+                </div>
                 <div className="mt-1 h-2.5 rounded-full bg-[var(--bg-surface)] overflow-hidden"><div className="h-full rounded-full" style={{ width: `${(done / assigned) * 100}%`, backgroundColor: done === assigned ? 'var(--status-ok)' : 'var(--accent-gold)' }} /></div>
               </div>
             ))}

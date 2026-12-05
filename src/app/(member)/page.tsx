@@ -409,6 +409,24 @@ export default function MemberProgramPage() {
         })}
       </div>
 
+      <section aria-label={isAr ? 'مواقيت الصلاة' : 'Horaires de prière'} className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2.5">
+        <div className="text-xs font-semibold text-[var(--accent-gold-text)] mb-1">{isAr ? 'مواقيت الصلاة • فاس' : 'Horaires de prière • Fès'}</div>
+        <div className="flex justify-between gap-1 text-center tabular-nums">
+          {([
+            ['fajr', isAr ? 'الفجر' : 'Fajr', prayerTimes.fajr],
+            ['dhuhr', isAr ? 'الظهر' : 'Dhuhr', prayerTimes.dhuhr],
+            ['asr', isAr ? 'العصر' : 'Asr', prayerTimes.asr],
+            ['maghrib', isAr ? 'المغرب' : 'Maghrib', prayerTimes.maghrib],
+            ['isha', isAr ? 'العشاء' : 'Isha', prayerTimes.isha],
+          ] as const).map(([k, label, time]) => (
+            <div key={k} className={`flex-1 rounded-lg py-1 ${nowSlot === k ? 'bg-[var(--accent-primary)] text-[var(--text-on-accent)]' : ''}`}>
+              <div className="text-[11px] opacity-80">{label}</div>
+              <div className="text-sm font-bold">{time}</div>
+            </div>
+          ))}
+        </div>
+      </section>
+
 
       {groupedBySlot.length === 0 ? (
         <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-6 text-center text-base text-[var(--text-secondary)]">
@@ -440,24 +458,6 @@ export default function MemberProgramPage() {
           );
         })
       )}
-
-      <section aria-label={isAr ? 'مواقيت الصلاة' : 'Horaires de prière'} className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] px-3 py-2.5">
-        <div className="text-xs font-semibold text-[var(--accent-gold-text)] mb-1">{isAr ? 'مواقيت الصلاة • فاس' : 'Horaires de prière • Fès'}</div>
-        <div className="flex justify-between gap-1 text-center tabular-nums">
-          {([
-            ['fajr', isAr ? 'الفجر' : 'Fajr', prayerTimes.fajr],
-            ['dhuhr', isAr ? 'الظهر' : 'Dhuhr', prayerTimes.dhuhr],
-            ['asr', isAr ? 'العصر' : 'Asr', prayerTimes.asr],
-            ['maghrib', isAr ? 'المغرب' : 'Maghrib', prayerTimes.maghrib],
-            ['isha', isAr ? 'العشاء' : 'Isha', prayerTimes.isha],
-          ] as const).map(([k, label, time]) => (
-            <div key={k} className={`flex-1 rounded-lg py-1 ${nowSlot === k ? 'bg-[var(--accent-primary)] text-[var(--text-on-accent)]' : ''}`}>
-              <div className="text-[11px] opacity-80">{label}</div>
-              <div className="text-sm font-bold">{time}</div>
-            </div>
-          ))}
-        </div>
-      </section>
 
       <MapCard ziyaraId={profile?.ziyaraId} isAr={isAr} />
 
