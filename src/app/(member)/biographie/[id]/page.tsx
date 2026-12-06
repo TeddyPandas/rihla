@@ -1,5 +1,6 @@
 'use client';
 
+import { MapPin } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { useParams } from 'next/navigation';
@@ -31,13 +32,12 @@ export default function BiographyDetailPage() {
 
   return (
     <article className="space-y-4 pb-8">
-      <Link href="/biographie" className="text-sm font-semibold text-[var(--accent-primary)]">← {isAr ? 'السير' : 'Biographies'}</Link>
       {photo && <img src={photo} alt={bio.name_fr} className="w-full max-h-80 object-cover rounded-2xl" />}
       <header className="space-y-1">
         <h1 className="text-2xl font-bold">{isAr && bio.name_ar ? bio.name_ar : bio.name_fr}</h1>
         {bio.name_ar && !isAr && <div dir="rtl" lang="ar" className="text-xl text-[var(--accent-primary)]">{bio.name_ar}</div>}
         {bio.subtitle_fr && <div className="text-[var(--text-secondary)]">{bio.subtitle_fr}</div>}
-        {bio.location && <div className="text-sm">📍 {bio.location}{bio.place_id && <> · <Link href={`/carte?focus=${bio.place_id}`} className="font-semibold text-[var(--accent-primary)]">{isAr ? 'على الخريطة' : 'Voir sur la carte'}</Link></>}</div>}
+        {bio.location && <div className="text-sm"><MapPin size={14} className="inline -mt-0.5 me-1" aria-hidden="true" />{bio.location}{bio.place_id && <> · <Link href={`/carte?focus=${bio.place_id}`} className="font-semibold text-[var(--accent-primary)]">{isAr ? 'على الخريطة' : 'Voir sur la carte'}</Link></>}</div>}
       </header>
       {bio.body_ar && !isAr && (
         <div className="flex gap-1 bg-[var(--bg-surface)] p-1 rounded-xl w-fit">

@@ -275,8 +275,8 @@ export default function MemberNotificationsAndRemindersPage() {
           className="w-full h-12 rounded-xl bg-[var(--accent-primary)] text-[var(--text-on-accent)] font-semibold text-sm"
         >
           {isAr
-            ? '📅 إضافة تذكيرات فاس إلى تقويم الهاتف (.ics)'
-            : '📅 Ajouter les rappels de Fès à mon agenda (.ics)'}
+            ? 'إضافة تذكيرات فاس إلى تقويم الهاتف (.ics)'
+            : 'Ajouter les rappels de Fès à mon agenda (.ics)'}
         </button>
       </section>
     </div>

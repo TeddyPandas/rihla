@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmSheet } from '@/components/ui/sheet-dialog';
 import React, { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { getManagedZiyara } from '@/lib/ziyara/current';
@@ -55,7 +56,7 @@ export default function AdminBiographiesPage() {
   }
 
   async function remove(b: Bio) {
-    if (!zid || !window.confirm(isAr ? `حذف «${b.name_fr}» ؟` : `Supprimer « ${b.name_fr} » ?`)) return;
+    if (!zid || !await confirmSheet(isAr ? `حذف «${b.name_fr}» ؟` : `Supprimer « ${b.name_fr} » ?`)) return;
     const { error } = await createClient().from('ziyara_bios').delete().eq('id', b.id);
     if (error) return setMsg({ ok: false, text: error.message });
     await load(zid);

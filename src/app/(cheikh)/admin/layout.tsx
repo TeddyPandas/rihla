@@ -1,5 +1,6 @@
 'use client';
 
+import { Moon, Sun } from 'lucide-react';
 import React from 'react';
 import Link from 'next/link';
 import { AdminTour } from '@/components/admin/admin-tour';
@@ -99,7 +100,7 @@ export default function CheikhAdminLayout({ children }: { children: React.ReactN
               {isAr ? 'FR' : 'عربي'}
             </button>
             <button type="button" onClick={toggleTheme} aria-label={isAr ? 'تغيير المظهر' : 'Changer de thème'} className={chip}>
-              {theme === 'light' ? '☾' : '☀'}
+              {theme === 'light' ? <Moon size={18} aria-hidden="true" /> : <Sun size={18} aria-hidden="true" />}
             </button>
           </div>
         </div>

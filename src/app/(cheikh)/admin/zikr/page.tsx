@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmSheet } from '@/components/ui/sheet-dialog';
 import { NameSearch, nameMatch } from '@/components/admin/name-search';
 import React, { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
@@ -137,7 +138,7 @@ export default function CheikhZikrConfigPage() {
   }
 
   async function handleClear(z: ZikrDefRow) {
-    const ok = window.confirm(isAr
+    const ok = await confirmSheet(isAr
       ? `حذف كل أهداف «${z.name_ar}» وإعادة توزيعاتها؟ تبقى التسجيلات.`
       : `Remettre « ${z.name_fr} » à zéro ? Les objectifs et redistributions sont supprimés, les saisies déjà faites sont conservées.`);
     if (!ok) return;
@@ -175,7 +176,7 @@ export default function CheikhZikrConfigPage() {
     if (!ziyara || !selectedZikrId || Number.isNaN(qtyNum) || qtyNum <= 0 || selectedMembers.size === 0) return;
     const chosen = zikrs.find((z) => z.id === selectedZikrId);
     if ((chosen?.total_target ?? 0) > 0) {
-      const okAdd = window.confirm(isAr
+      const okAdd = await confirmSheet(isAr
         ? `«${chosen!.name_ar}» لديه بالفعل ${nf(chosen!.total_target ?? 0)} موزَّع. هذا التعيين سيُضاف إليه. المتابعة؟`
         : `« ${chosen!.name_fr} » a déjà ${nf(chosen!.total_target ?? 0)} attribués. Cette attribution S'AJOUTE à l'existant (elle ne le remplace pas). Continuer ?`);
       if (!okAdd) return;
@@ -244,7 +245,7 @@ export default function CheikhZikrConfigPage() {
                   {z.distribution_mode === 'per_person' ? (isAr ? 'لكل شخص' : 'Par personne') : (isAr ? 'مقسَّم' : 'Réparti')}
                   {z.slot_plan?.length ? ` · ${isAr ? 'بعد' : 'après'} ${z.slot_plan.length} ${isAr ? 'أوقات' : 'créneaux'}` : ''}
                   {z.carry_over === false ? (isAr ? ' · بدون ترحيل' : ' · sans report') : ''}
-                  {z.is_private ? (isAr ? ' · خاص' : ' · 🔒 Privé') : ''}
+                  {z.is_private ? (isAr ? ' · خاص' : ' · Privé') : ''}
                 </div>
                 <div className="text-xs mt-0.5 tabular-nums">
                   {(z.total_target ?? 0) > 0

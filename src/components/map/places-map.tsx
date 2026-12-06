@@ -36,7 +36,7 @@ export function PlacesMap({ places, interactive = true, height = 180, isAr = fal
         const mk = L.marker([p.lat, p.lng], { icon }).addTo(map);
         const k = KIND_LABEL[p.kind];
         const title = (isAr && p.name_ar ? p.name_ar : p.name_fr).replace(/</g, '&lt;');
-        mk.bindPopup(`<strong>${title}</strong><br/>${k.icon} ${isAr ? k.ar : k.fr}${p.city ? ' · ' + p.city.replace(/</g, '&lt;') : ''}`);
+        mk.bindPopup(`<strong>${title}</strong><br/>${isAr ? k.ar : k.fr}${p.city ? ' · ' + p.city.replace(/</g, '&lt;') : ''}`);
         markers.current.set(p.id, mk);
       }
       if (places.length > 0) map.fitBounds(L.latLngBounds(places.map((p) => [p.lat, p.lng] as [number, number])), { padding: [28, 28], maxZoom: 13, animate: false });

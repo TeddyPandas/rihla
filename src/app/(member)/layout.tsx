@@ -1,10 +1,11 @@
 'use client';
 
+import { BookOpen, BookUser, Bell, CalendarDays, CircleHelp, Download, History, Info, ChevronLeft, Map as MapIcon, Menu, MessageCircle, ShoppingBasket, Sun, User, type LucideIcon } from 'lucide-react';
 import React, { useEffect, useState } from 'react';
 import { useUnreadMessages } from '@/lib/messages/use-unread';
 import { useNewBadges } from '@/lib/badges/use-badges';
 import Link from 'next/link';
-import { usePathname } from 'next/navigation';
+import { useRouter, usePathname } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { offlineDb } from '@/lib/offline/db';
 import { flushOutboxAndPull } from '@/lib/offline/sync-engine';
@@ -16,6 +17,7 @@ import { getManagedZiyara, pickMemberRow } from '@/lib/ziyara/current';
 import { useAppShell } from '@/components/providers/app-shell-provider';
 
 export default function MemberLayout({ children }: { children: React.ReactNode }) {
+  const router = useRouter();
   const pathname = usePathname();
   const { lang, setLang, isOnline, t } = useAppShell();
   const isAr = lang === 'ar';
@@ -124,30 +126,10 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
     setMenuOpen(false);
   }, [pathname]);
 
-  const svg = (html: string, size = 24) => (
-    <svg
-      width={size}
-      height={size}
-      viewBox="0 0 24 24"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.9"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-      dangerouslySetInnerHTML={{ __html: html }}
-    />
-  );
+  const svg = (Icon: LucideIcon, size = 24) => <Icon size={size} strokeWidth={1.9} aria-hidden="true" />;
   const ICONS = {
-    sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/>',
-    basket: '<path d="M4 9h16l-1.5 10.5a1.5 1.5 0 0 1-1.5 1.3H7a1.5 1.5 0 0 1-1.5-1.3L4 9z"/><path d="M8 9V7a4 4 0 0 1 8 0v2"/>',
-    info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v6"/><circle cx="12" cy="7.5" r="0.6" fill="currentColor"/>',
-    cal: '<rect x="3.5" y="5" width="17" height="15.5" rx="2.5"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
-    bell: '<path d="M6 17V11a6 6 0 0 1 12 0v6l1.5 2h-15L6 17z"/><path d="M10 21a2 2 0 0 0 4 0"/>',
-    user: '<circle cx="12" cy="8.5" r="4"/><path d="M4 21c1-4 4.2-6 8-6s7 2 8 6"/>',
-    chat: '<path d="M4 5h16a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 20 17h-8l-5 4v-4H4a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 4 5z"/>',
-    book: '<path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3V4z"/><path d="M5 17a3 3 0 0 1 3-3h11"/>',
-    menu: '<path d="M4 7h16M4 12h16M4 17h16"/>',
+    sun: Sun, basket: ShoppingBasket, info: Info, cal: CalendarDays, history: History, bell: Bell, user: User,
+    chat: MessageCircle, book: BookOpen, bio: BookUser, map: MapIcon, help: CircleHelp, download: Download, menu: Menu,
   };
 
   const navItems = [
@@ -158,13 +140,13 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
   const drawerItems = [
     { href: '/pot', label: isAr ? 'احتياطي المجموعة' : 'Réserve du groupe', icon: ICONS.basket },
     { href: '/informations', label: isAr ? 'معلومات' : 'Informations', icon: ICONS.info },
-    { href: '/carte', label: isAr ? 'الخريطة' : 'Carte des lieux', icon: ICONS.info },
-    { href: '/export', label: isAr ? 'تصدير أذكاري' : 'Exporter mes zikr', icon: ICONS.cal },
-    { href: '/historique', label: t.navHistory, icon: ICONS.cal },
+    { href: '/carte', label: isAr ? 'الخريطة' : 'Carte des lieux', icon: ICONS.map },
+    { href: '/export', label: isAr ? 'تصدير أذكاري' : 'Exporter mes zikr', icon: ICONS.download },
+    { href: '/historique', label: t.navHistory, icon: ICONS.history },
     { href: '/notifications', label: isAr ? 'التنبيهات والتذكيرات' : 'Notifications et rappels', icon: ICONS.bell, badge: notifBadge },
-    { href: '/biographie', label: isAr ? 'السير' : 'Biographies', icon: ICONS.book },
+    { href: '/biographie', label: isAr ? 'السير' : 'Biographies', icon: ICONS.bio },
     { href: '/profil', label: t.navProfile, icon: ICONS.user },
-    { href: '/#guide', label: isAr ? 'دليل التطبيق' : 'Guide de l’application', icon: ICONS.info },
+    { href: '/#guide', label: isAr ? 'دليل التطبيق' : 'Guide de l’application', icon: ICONS.help },
   ];
   const menuActive = drawerItems.some((d) => pathname.startsWith(d.href));
 
@@ -229,6 +211,16 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
           </div>
           {syncState.lastError && isOnline && <div className="text-[13px] text-[var(--status-late)]">{syncState.lastError}</div>}
         </div>
+        {!['/', '/messages', '/coran'].includes(pathname) && (
+          <button
+            type="button"
+            onClick={() => { if (window.history.length > 1) router.back(); else router.push('/'); }}
+            className="-ms-2 mb-2 h-11 pe-3 ps-1 inline-flex items-center gap-0.5 rounded-xl text-[15px] font-semibold text-[var(--accent-primary)]"
+          >
+            <ChevronLeft size={24} className="rtl:rotate-180" aria-hidden="true" />
+            {isAr ? 'رجوع' : 'Retour'}
+          </button>
+        )}
         {children}
       </main>
 

@@ -40,7 +40,7 @@ export default function CartePage() {
           return (
             <div key={p.id} className={`${card} flex items-center gap-3`}>
               <button type="button" onClick={() => { setFocus(p.id); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className="min-w-0 flex-1 text-start">
-                <div className="font-semibold truncate">{k.icon} {isAr && p.name_ar ? p.name_ar : p.name_fr}</div>
+                <div className="font-semibold truncate flex items-center gap-1.5"><k.Icon size={16} className="text-[var(--accent-primary)] shrink-0" aria-hidden="true" />{isAr && p.name_ar ? p.name_ar : p.name_fr}</div>
                 <div className="text-sm text-[var(--text-secondary)] truncate">{isAr ? k.ar : k.fr}{p.city ? ` · ${p.city}` : ''}</div>
                 {p.note && <div className="text-sm mt-1">{p.note}</div>}
               </button>

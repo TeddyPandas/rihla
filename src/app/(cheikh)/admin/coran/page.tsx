@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmSheet } from '@/components/ui/sheet-dialog';
 import React, { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { getManagedZiyara } from '@/lib/ziyara/current';
@@ -62,7 +63,7 @@ export default function AdminQuranPage() {
 
   async function autoDistribute() {
     if (!z) return;
-    if (!window.confirm(isAr ? 'توزيع الأجزاء الحرّة على الجميع بالتساوي ؟' : 'Répartir les juz libres équitablement entre tous les membres ?')) return;
+    if (!await confirmSheet(isAr ? 'توزيع الأجزاء الحرّة على الجميع بالتساوي ؟' : 'Répartir les juz libres équitablement entre tous les membres ?')) return;
     const { error } = await createClient().rpc('quran_auto_distribute', { p_ziyara_id: z.id, p_cycle: cycle, p_member_ids: null });
     setMsg(error ? { ok: false, text: error.message } : { ok: true, text: isAr ? 'تم التوزيع.' : 'Juz répartis.' });
     await loadGrid(z.id, cycle);

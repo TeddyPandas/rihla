@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmSheet } from '@/components/ui/sheet-dialog';
 import { fetchAll } from '@/lib/supabase/fetch-all';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
@@ -213,7 +214,7 @@ export default function CheikhRedistributePage() {
 
   async function run() {
     if (!ziyara || plan.length === 0 || problem) return;
-    if (!window.confirm(isAr ? `إعادة توزيع ${nf(take)} ؟` : `Réattribuer ${nf(take)} ?`)) return;
+    if (!await confirmSheet(isAr ? `إعادة توزيع ${nf(take)} ؟` : `Réattribuer ${nf(take)} ?`)) return;
     setBusy(true);
     setFb(null);
     const supabase = createClient();
@@ -240,7 +241,7 @@ export default function CheikhRedistributePage() {
   }
 
   async function cancel(id: string) {
-    if (!window.confirm(isAr ? 'إلغاء إعادة التوزيع هذه؟' : 'Annuler cette redistribution ?')) return;
+    if (!await confirmSheet(isAr ? 'إلغاء إعادة التوزيع هذه؟' : 'Annuler cette redistribution ?')) return;
     const { error } = await createClient().rpc('cancel_redistribution', { p_redistribution_id: id, p_reason: null });
     setFb(error ? { type: 'err', msg: error.message } : { type: 'ok', msg: isAr ? 'تم الإلغاء.' : 'Redistribution annulée.' });
     await loadData();
