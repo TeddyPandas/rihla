@@ -74,6 +74,7 @@ export default function CheikhZikrConfigPage() {
   const [renameId, setRenameId] = useState<string | null>(null);
   const [rnFr, setRnFr] = useState(''); const [rnAr, setRnAr] = useState(''); const [rnText, setRnText] = useState(''); const [rnPrivate, setRnPrivate] = useState(false);
   const [openSurplus, setOpenSurplus] = useState<string | null>(null);
+  const [moreFor, setMoreFor] = useState<string | null>(null);
   const [histZikr, setHistZikr] = useState<string>('');
   const [showNames, setShowNames] = useState<string | null>(null);
   const [addFor, setAddFor] = useState<string | null>(null);
@@ -138,7 +139,7 @@ export default function CheikhZikrConfigPage() {
   function planSentence(z: ZikrDefRow): string | null {
     if (!z.slot_plan?.length) return null;
     const names = z.slot_plan.map((p) => slotLabel(p.slot).replace(/^Après /, '')).join(', ');
-    if (z.distribution_mode === 'per_person') {
+    if (!isEqualPlan(z)) {
       return isAr ? `بعد: ${z.slot_plan.map((p) => `${slotLabel(p.slot)} ${nf(p.qty)}`).join('، ')}` : `Après ${z.slot_plan.map((p) => `${slotLabel(p.slot).replace(/^Après /, '')} ${nf(p.qty)}`).join(', ')}`;
     }
     return isAr ? `بعد الصلوات: ${names}` : `Après ${names} (parts égales)`;
@@ -242,17 +243,25 @@ export default function CheikhZikrConfigPage() {
     ? previewDistribution({ total: qtyNum, mode: period, days, day, participants: nWho })
     : null;
 
+  // Plan « parts égales » (réparti) ou nombres exacts (chacun) ?
+  const isEqualPlan = (z?: ZikrDefRow | null) => !!z?.slot_plan?.length && (z.distribution_mode === 'split' || z.slot_plan.every((p) => p.qty === 1));
+  function loadZikrConfig(z: ZikrDefRow) {
+    setKind(z.distribution_mode ?? 'per_person');
+    setPeriod(z.scope === 'stay' ? 'stay' : 'daily');
+    setWithPrayers(z.slot_plan?.length ? 'yes' : 'no');
+    setPlan(z.slot_plan?.length && !isEqualPlan(z) ? z.slot_plan : []);
+    setSplitPrayers(isEqualPlan(z) ? z.slot_plan!.map((p) => p.slot) : []);
+    setSlot(z.slot_plan?.length ? 'anytime' : z.default_slot);
+    setCarry(z.carry_over ?? true);
+  }
+
   function openWizard(startAt: 1 | 3, z?: ZikrDefRow) {
     setMsg(null);
     setNFr(''); setNAr(''); setNText(''); setNPrivate(false);
     setZikrId(z?.id ?? '');
-    setKind(z?.distribution_mode ?? 'per_person');
-    setPeriod(z?.scope === 'stay' ? 'stay' : 'daily');
-    setWithPrayers(z?.slot_plan?.length ? 'yes' : 'no');
-    setPlan(z?.distribution_mode === 'per_person' && z.slot_plan ? z.slot_plan : []);
-    setSplitPrayers(z?.distribution_mode === 'split' && z.slot_plan ? z.slot_plan.map((p) => p.slot) : []);
-    setSlot(z?.slot_plan?.length ? 'anytime' : (z?.default_slot ?? 'anytime'));
-    setQty(''); setCarry(z?.carry_over ?? true);
+    if (z) loadZikrConfig(z);
+    else { setKind('per_person'); setPeriod('daily'); setWithPrayers('no'); setPlan([]); setSplitPrayers([]); setSlot('anytime'); setCarry(true); }
+    setQty('');
     setWho(new Set(members.map((m) => m.id))); setMq('');
     setWiz(startAt);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -322,24 +331,27 @@ export default function CheikhZikrConfigPage() {
       const total = qtyNum * nWho * cycles;
       return isAr
         ? `كل واحد من ${nWho} أشخاص سيؤدي ${nf(qtyNum)} «${name}»${prayerTxt}، ${when}. مجموع المجموعة: ${nf(total)}.`
-        : `Chacune des ${nWho} personnes fera ${nf(qtyNum)} « ${name} »${prayerTxt}, ${when}. Total du groupe : ${nf(total)}.`;
+        : `${nWho === 1 ? 'La personne choisie fera' : `Chacune des ${nWho} personnes fera`} ${nf(qtyNum)} « ${name} »${prayerTxt}, ${when}. Total du groupe : ${nf(total)}.`;
     }
     return isAr
       ? `يُقسَّم إجمالي ${nf(qtyNum)} «${name}» بين ${nWho} أشخاص، ${when}${prayerTxt}. حصة كل واحد: ${nf(preview?.sharePerParticipant ?? 0)}${(preview?.surplusTotal ?? 0) > 0 ? ` · الباقي لك: ${nf(preview!.surplusTotal)}` : ''}.`
-      : `Un total de ${nf(qtyNum)} « ${name} » sera réparti entre ${nWho} personnes, ${when}${prayerTxt}. Part de chacun : ${nf(preview?.sharePerParticipant ?? 0)}${(preview?.surplusTotal ?? 0) > 0 ? ` · reste pour vous : ${nf(preview!.surplusTotal)}` : ''}${period === 'daily' ? (carry ? '. Le non-fait sera reporté au lendemain' : '. Pas de report au lendemain') : ''}.`;
+      : `Un total de ${nf(qtyNum)} « ${name} » sera ${nWho === 1 ? 'confié à la personne choisie' : `réparti entre ${nWho} personnes`}, ${when}${prayerTxt}. Part de chacun : ${nf(preview?.sharePerParticipant ?? 0)}${(preview?.surplusTotal ?? 0) > 0 ? ` · reste pour vous : ${nf(preview!.surplusTotal)}` : ''}${period === 'daily' ? (carry ? '. Le non-fait sera reporté au lendemain' : '. Pas de report au lendemain') : ''}.`;
   }
   const warnings: string[] = [];
   if (chosen && (chosen.total_target ?? 0) > 0) {
     warnings.push(isAr ? `هذا الذكر لديه بالفعل ${nf(chosen.total_target ?? 0)} موزَّع: هذا التعيين يُضاف إليه ولا يستبدله.` : `Ce zikr a déjà ${nf(chosen.total_target ?? 0)} attribués : cette attribution s'AJOUTE, elle ne remplace pas.`);
   }
-  if (chosen?.slot_plan?.length && (chosen.total_target ?? 0) > 0) {
+  // Le lien avec les prières est un réglage du zikr entier : le changer touche aussi les attributions déjà faites.
+  if (chosen && (chosen.total_target ?? 0) > 0) {
     const newPlan = period !== 'stay' ? effPlan : null;
     // Comparaison indépendante de l'ordre des clés ; en « réparti », seules les prières comptent (parts égales).
     const sig = (pl: SlotPlan | null, slotsOnly: boolean) => (pl ?? []).map((p) => (slotsOnly ? p.slot : `${p.slot}:${p.qty}`)).sort().join('|');
     const slotsOnly = kind === 'split' && chosen.distribution_mode !== 'per_person';
     if (sig(newPlan, slotsOnly) !== sig(chosen.slot_plan, slotsOnly)) {
       warnings.push(newPlan
-        ? (isAr ? 'خطة الصلوات الجديدة ستحل محل القديمة لكل هذا الذكر.' : 'Le nouveau réglage « après les prières » remplacera l’ancien pour tout ce zikr (y compris les attributions déjà faites).')
+        ? (chosen.slot_plan?.length
+          ? (isAr ? 'خطة الصلوات الجديدة ستحل محل القديمة لكل هذا الذكر.' : 'Le nouveau réglage « après les prières » remplacera l’ancien pour tout ce zikr (y compris les attributions déjà faites).')
+          : (isAr ? 'الربط بالصلوات سيُطبَّق على كل هذا الذكر، بما فيه التعيينات السابقة.' : 'Le lien avec les prières s’appliquera à tout ce zikr, y compris aux attributions déjà faites (elles ne seront plus « dans la journée »).'))
         : (isAr ? 'سيُلغى الربط بالصلوات لكل هذا الذكر.' : 'Le lien avec les prières sera retiré pour tout ce zikr (y compris les attributions déjà faites) : tout sera « libre dans la journée ».'));
     }
   }
@@ -404,13 +416,7 @@ export default function CheikhZikrConfigPage() {
                 <button type="button" onClick={() => setWiz(1)} className={`${btn} h-12`}>{isAr ? 'رجوع' : '‹ Retour'}</button>
                 <button type="button" disabled={!zikrId} onClick={() => {
                   const z = zikrs.find((x) => x.id === zikrId);
-                  if (z) { // reprendre la configuration actuelle du zikr
-                    setKind(z.distribution_mode ?? 'per_person'); setPeriod(z.scope === 'stay' ? 'stay' : 'daily');
-                    setWithPrayers(z.slot_plan?.length ? 'yes' : 'no');
-                    setPlan(z.distribution_mode === 'per_person' && z.slot_plan ? z.slot_plan : []);
-                    setSplitPrayers(z.distribution_mode === 'split' && z.slot_plan ? z.slot_plan.map((p) => p.slot) : []);
-                    setSlot(z.slot_plan?.length ? 'anytime' : z.default_slot); setCarry(z.carry_over ?? true);
-                  }
+                  if (z) loadZikrConfig(z); // reprendre la configuration actuelle du zikr
                   setWiz(3);
                 }} className={btnPrimary}>{isAr ? 'التالي' : 'Suivant ›'}</button>
               </div>
@@ -592,9 +598,14 @@ export default function CheikhZikrConfigPage() {
                       <button type="button" onClick={() => openWizard(3, z)} className="h-10 px-4 rounded-xl bg-[var(--accent-primary)] text-[var(--text-on-accent)] text-sm font-semibold">{isAr ? 'تعيين' : 'Attribuer'}</button>
                       <button type="button" onClick={() => startRename(z)} className={btn}>{isAr ? 'تعديل الاسم' : 'Renommer'}</button>
                       <button type="button" onClick={() => { setHistZikr(z.id); document.getElementById('zikr-history')?.scrollIntoView({ behavior: 'smooth' }); }} className={btn}>{isAr ? `التعيينات (${mine.length})` : `Attributions (${mine.length})`}</button>
-                      <button type="button" onClick={() => void handleClear(z)} className="h-10 px-4 rounded-xl border-[1.5px] border-[var(--status-late)] text-[var(--status-late)] text-sm font-semibold">{isAr ? 'تصفير' : 'Remettre à zéro'}</button>
-                      <button type="button" onClick={() => void handleDelete(z)} className="h-10 px-4 rounded-xl bg-[var(--status-late)] text-white text-sm font-semibold">{isAr ? 'حذف' : 'Supprimer'}</button>
+                      <button type="button" aria-label={isAr ? 'المزيد' : 'Plus d’actions'} aria-expanded={moreFor === z.id} onClick={() => setMoreFor(moreFor === z.id ? null : z.id)} className={`${btn} px-3`}>⋯</button>
                     </div>
+                    {moreFor === z.id && (
+                      <div className="flex flex-wrap gap-2 mt-2">
+                        <button type="button" onClick={() => void handleClear(z)} className="h-10 px-4 rounded-xl border-[1.5px] border-[var(--status-late)] text-[var(--status-late)] text-sm font-semibold">{isAr ? 'تصفير' : 'Remettre à zéro'}</button>
+                        <button type="button" onClick={() => void handleDelete(z)} className="h-10 px-4 rounded-xl bg-[var(--status-late)] text-white text-sm font-semibold">{isAr ? 'حذف' : 'Supprimer'}</button>
+                      </div>
+                    )}
                   </>
                 )}
               </div>

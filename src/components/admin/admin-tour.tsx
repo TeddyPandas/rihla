@@ -36,7 +36,7 @@ const STEPS: Step[] = [
     fr: { title: 'Réattribuer un retard', body: '1. Cochez ce que vous reprenez (une case = une personne, un jour) et la quantité. 2. Plus bas, choisissez à qui le donner : à parts égales ou une quantité par personne. L’aperçu dit quand tout est attribué.' },
     ar: { title: 'إعادة إسناد التأخير', body: '١. حدّد ما تسترجعه والكمية. ٢. في الأسفل اختر من يستلم: بالتساوي أو كمية لكل شخص.' } },
   { id: 'zikr', route: '/admin/zikr', target: 'adm-zikr-new', optional: true,
-    fr: { title: 'Créer et attribuer un zikr', body: '« + Nouveau zikr » ouvre un assistant en 4 étapes : Créer, Quoi, Comment (par personne ou total réparti, après les prières ou dans la journée), Qui, puis un résumé avant de valider. Chaque zikr a ses actions : Attribuer, Renommer, Attributions, Remettre à zéro, Supprimer.' },
+    fr: { title: 'Créer et attribuer un zikr', body: '« + Nouveau zikr » ouvre un assistant en 4 étapes : Créer, Quoi, Comment (par personne ou total réparti, après les prières ou dans la journée), Qui, puis un résumé avant de valider. Chaque zikr a ses actions : Attribuer, Renommer, Attributions, et sous « ⋯ » : Remettre à zéro, Supprimer.' },
     ar: { title: 'إنشاء ذكر وتعيينه', body: '«+ ذكر جديد» يفتح مساعدًا من 4 خطوات: إنشاء، ماذا، كيف، من، ثم ملخص قبل التأكيد. ولكل ذكر أزراره: تعيين، تعديل الاسم، التعيينات، تصفير، حذف.' } },
   { id: 'coran', route: '/admin/coran', target: 'adm-coran-grid', optional: true,
     fr: { title: 'Coran', body: 'Chaque juz affiche la personne qui l’a. Touchez un ou plusieurs juz, puis « Attribuer à… ». Vert = terminé, or = à lire, rouge = en retard.' },
