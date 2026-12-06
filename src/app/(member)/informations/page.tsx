@@ -6,6 +6,7 @@ import { createClient } from '@/lib/supabase/client';
 import { offlineDb } from '@/lib/offline/db';
 import { useAppShell } from '@/components/providers/app-shell-provider';
 import { InfoBody } from '@/components/info/info-body';
+import { getFesTodayDate } from '@/lib/prayer/fes-schedule';
 
 interface InfoRow {
   id: string; category: 'programme' | 'infos' | 'invocations'; title_fr: string; title_ar: string | null;
@@ -21,6 +22,7 @@ export default function InformationsPage() {
   const isAr = lang === 'ar';
   const profile = useLiveQuery(() => offlineDb.profile.toCollection().first(), []);
   const zid = profile?.ziyaraId;
+  const mid = profile?.memberId;
 
   const [rows, setRows] = useState<InfoRow[]>([]);
   const [myRooms, setMyRooms] = useState<MyRoom[]>([]);
@@ -28,7 +30,7 @@ export default function InformationsPage() {
   const [fromCache, setFromCache] = useState(false);
   const [tab, setTab] = useState<'programme' | 'infos' | 'invocations'>('programme');
   const [open, setOpen] = useState<Set<string>>(new Set());
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getFesTodayDate();
 
   useEffect(() => {
     if (!zid) return;
@@ -40,7 +42,10 @@ export default function InformationsPage() {
         if (cached && !cancelled) { setRows(JSON.parse(cached) as InfoRow[]); setFromCache(true); setLoading(false); }
       } catch { /* ignore */ }
       try {
-        const { data, error } = await createClient().from('ziyara_info').select('*').eq('ziyara_id', zid).order('sort_order');
+        // Fiches pour tout le monde + celles adressées à cette personne (un gestionnaire voit aussi celles des autres).
+        let q = createClient().from('ziyara_info').select('*').eq('ziyara_id', zid);
+        if (mid) q = q.or(`recipient_member_ids.is.null,recipient_member_ids.cs.{${mid}}`);
+        const { data, error } = await q.order('sort_order');
         if (error) throw error;
         if (!cancelled && data) {
           setRows(data as InfoRow[]);
@@ -63,7 +68,7 @@ export default function InformationsPage() {
       if (!cancelled) setLoading(false);
     })();
     return () => { cancelled = true; };
-  }, [zid]);
+  }, [zid, mid]);
 
   const list = useMemo(() => rows.filter((r) => r.category === tab).sort((a, b) => a.sort_order - b.sort_order), [rows, tab]);
   const hasProgramme = rows.some((r) => r.category === 'programme');

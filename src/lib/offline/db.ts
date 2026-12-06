@@ -81,6 +81,8 @@ export interface OutboxMutation {
   payload: Record<string, unknown>;
   createdAt: string;
   attempts: number;
+  /** Voyage dans lequel l'action a été faite : elle est toujours envoyée pour ce voyage-là. */
+  ziyaraId?: string;
 }
 
 class ZiyaraOfflineDB extends Dexie {

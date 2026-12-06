@@ -5,6 +5,7 @@ import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { getManagedZiyara } from '@/lib/ziyara/current';
 import { currentCycle, cycleRange } from '@/lib/quran/cycle';
+import { getFesTodayDate } from '@/lib/prayer/fes-schedule';
 
 /** Résumé Coran pour le tableau de bord : période en cours, juz terminés, juz en retard. */
 export function QuranDashCard({ isAr }: { isAr: boolean }) {
@@ -17,7 +18,7 @@ export function QuranDashCard({ isAr }: { isAr: boolean }) {
       const q = await sb.from('quran_settings').select('enabled, cycle_days').eq('ziyara_id', z.id).maybeSingle();
       if (!q.data?.enabled) return;
       const cd = Number(q.data.cycle_days);
-      const today = new Date().toISOString().slice(0, 10);
+      const today = getFesTodayDate();
       const c = currentCycle(z.start_date, z.end_date, cd, today);
       const { data } = await sb.from('quran_juz').select('cycle, member_id, done_at').eq('ziyara_id', z.id).limit(5000);
       const rows = data ?? [];

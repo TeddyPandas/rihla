@@ -10,6 +10,7 @@ import { createClient } from '@/lib/supabase/client';
 import { getManagedZiyara } from '@/lib/ziyara/current';
 import { useUnreadMessages } from '@/lib/messages/use-unread';
 import { useAppShell } from '@/components/providers/app-shell-provider';
+import { syncPushSubscription } from '@/lib/push/client';
 
 export default function CheikhAdminLayout({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
@@ -19,6 +20,17 @@ export default function CheikhAdminLayout({ children }: { children: React.ReactN
   const [zinfo, setZinfo] = useState<{ title: string; active: boolean } | null>(null);
   useEffect(() => { (async () => { const z = await getManagedZiyara<{ id: string; title_fr: string; is_active: boolean }>(createClient(), 'id, title_fr, is_active'); if (z) { setZid(z.id); setZinfo({ title: z.title_fr, active: z.is_active }); } })(); }, [pathname]);
   const unreadMsgs = useUnreadMessages(zid);
+  // Téléphone du gestionnaire qui a accepté les notifications mais inconnu du serveur : on le réenregistre (une fois).
+  useEffect(() => {
+    if (!zid) return;
+    void (async () => {
+      const sb = createClient();
+      const { data: { session } } = await sb.auth.getSession();
+      if (!session?.user) return;
+      const { data } = await sb.from('group_members').select('id').eq('ziyara_id', zid).eq('user_id', session.user.id).maybeSingle();
+      if (data?.id) await syncPushSubscription(data.id as string);
+    })();
+  }, [zid]);
 
   // Rubriques : 4 entrées principales, chacune avec ses pages.
   const groups = [

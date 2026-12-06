@@ -32,7 +32,7 @@ export function useBadgeCounts(): Counts {
  * À appeler une fois (dans la mise en page membre) : interroge le serveur et écoute les nouveaux rappels en direct.
  * « Vu » est mémorisé sur l'appareil : la pastille disparaît quand on ouvre la page concernée.
  */
-export function useNewBadges(ziyaraId: string | undefined | null, pathname: string): Counts {
+export function useNewBadges(ziyaraId: string | undefined | null, pathname: string, memberId?: string | null): Counts {
   const refresh = useCallback(async () => {
     if (!ziyaraId || typeof navigator === 'undefined' || !navigator.onLine) return;
     const sb = createClient();
@@ -41,12 +41,13 @@ export function useNewBadges(ziyaraId: string | undefined | null, pathname: stri
     const seenCoran = new Date(readTs(K_COURAN, 0)).toISOString();
     const seenNotifs = new Date(readTs(K_NOTIFS, Date.now() - 24 * 3600 * 1000)).toISOString();
     const [j, n] = await Promise.all([
-      sb.from('quran_juz').select('id', { count: 'exact', head: true }).eq('ziyara_id', ziyaraId).is('done_at', null).gt('created_at', seenCoran),
+      // Seulement les juz de la personne (un gestionnaire voit ceux de tout le groupe).
+      sb.from('quran_juz').select('id', { count: 'exact', head: true }).eq('ziyara_id', ziyaraId).eq('member_id', memberId ?? '00000000-0000-0000-0000-000000000000').is('done_at', null).gt('created_at', seenCoran),
       sb.from('user_notifications').select('id', { count: 'exact', head: true }).eq('ziyara_id', ziyaraId).gt('created_at', seenNotifs),
     ]);
     if (!j.error) setCounts({ coran: j.count ?? 0 });
     if (!n.error) setCounts({ notifs: n.count ?? 0 });
-  }, [ziyaraId]);
+  }, [ziyaraId, memberId]);
 
   // En ouvrant la page concernée, on marque comme vu (ou on rafraîchit si on est ailleurs).
   useEffect(() => {

@@ -8,7 +8,8 @@ import Link from 'next/link';
 import { useRouter, usePathname } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { offlineDb } from '@/lib/offline/db';
-import { flushOutboxAndPull } from '@/lib/offline/sync-engine';
+import { flushOutboxAndPull, installProfile } from '@/lib/offline/sync-engine';
+import { syncPushSubscription } from '@/lib/push/client';
 import { useSyncState } from '@/lib/offline/sync-state';
 import { SyncBadge } from '@/components/member/sync-badge';
 import { MemberTour } from '@/components/member/tour';
@@ -46,7 +47,8 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
 
       if (member && member.ziyaras) {
         const z = Array.isArray(member.ziyaras) ? member.ziyaras[0] : member.ziyaras;
-        await offlineDb.profile.put({
+        // Remplace le profil (et efface l'ancien voyage du téléphone si le voyage a changé).
+        await installProfile({
           memberId: member.id,
           ziyaraId: member.ziyara_id,
           ziyaraTitleFr: z.title_fr,
@@ -56,6 +58,8 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
           fullName: member.full_name || '',
           role: member.role,
         });
+        // Téléphone qui a accepté les notifications mais inconnu du serveur : on le réenregistre.
+        void syncPushSubscription(member.id);
         setSyncing(true);
         try {
           await flushOutboxAndPull(member.ziyara_id);
@@ -121,7 +125,7 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
 
   const [menuOpen, setMenuOpen] = useState(false);
   const unreadMsgs = useUnreadMessages(profile?.ziyaraId);
-  const { coran: coranBadge, notifs: notifBadge } = useNewBadges(profile?.ziyaraId, pathname);
+  const { coran: coranBadge, notifs: notifBadge } = useNewBadges(profile?.ziyaraId, pathname, profile?.memberId);
   useEffect(() => {
     setMenuOpen(false);
   }, [pathname]);

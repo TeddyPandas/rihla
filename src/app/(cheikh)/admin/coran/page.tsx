@@ -6,6 +6,8 @@ import { createClient } from '@/lib/supabase/client';
 import { getManagedZiyara } from '@/lib/ziyara/current';
 import { useAppShell } from '@/components/providers/app-shell-provider';
 import { cycleCount, cycleRange } from '@/lib/quran/cycle';
+import { getFesTodayDate } from '@/lib/prayer/fes-schedule';
+import { kickPushDispatch } from '@/lib/push/kick';
 
 interface Settings { enabled: boolean; cycle_days: number; self_pick: boolean; max_self_pick: number }
 interface JuzRow { juz: number; status: string; done?: boolean; member_id?: string | null; member_name?: string | null; assigned_by?: string | null }
@@ -58,6 +60,7 @@ export default function AdminQuranPage() {
       ? await supabase.rpc('quran_assign', { p_ziyara_id: z.id, p_cycle: cycle, p_juz: juz, p_member_id: memberId })
       : await supabase.rpc('quran_unassign', { p_ziyara_id: z.id, p_cycle: cycle, p_juz: juz });
     if (error) setMsg({ ok: false, text: error.message });
+    else if (memberId) kickPushDispatch(z.id);
     await loadGrid(z.id, cycle);
   }
 
@@ -66,6 +69,7 @@ export default function AdminQuranPage() {
     if (!await confirmSheet(isAr ? 'توزيع الأجزاء الحرّة على الجميع بالتساوي ؟' : 'Répartir les juz libres équitablement entre tous les membres ?')) return;
     const { error } = await createClient().rpc('quran_auto_distribute', { p_ziyara_id: z.id, p_cycle: cycle, p_member_ids: null });
     setMsg(error ? { ok: false, text: error.message } : { ok: true, text: isAr ? 'تم التوزيع.' : 'Juz répartis.' });
+    if (!error) kickPushDispatch(z.id);
     await loadGrid(z.id, cycle);
   }
 
@@ -75,7 +79,7 @@ export default function AdminQuranPage() {
   const inp = 'h-12 px-3 rounded-xl border-[1.5px] border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-base';
   const doneCount = grid.filter((g) => g.done).length;
   const assignedCount = grid.filter((g) => g.member_id).length;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getFesTodayDate();
   const ended = !!range && range.to < today;
   const name = (id?: string | null) => { const m = members.find((x) => x.id === id); return m ? m.full_name || m.phone_e164 : ''; };
   // Nom court affiché sous chaque juz : le prénom s'il est unique dans le groupe, sinon le nom complet.
@@ -97,6 +101,7 @@ export default function AdminQuranPage() {
       if (error) errs.push(`Juz ${j} : ${error.message}`);
     }
     setBusyAssign(false);
+    if (memberId) kickPushDispatch(z.id);
     setMsg(errs.length ? { ok: false, text: errs.join(' | ') } : { ok: true, text: isAr ? 'تم الإسناد.' : `${picks.size} juz ${memberId ? `attribué(s) à ${name(memberId)}` : 'libéré(s)'}.` });
     setPicks(new Set());
     await loadGrid(z.id, cycle);

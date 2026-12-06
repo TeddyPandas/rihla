@@ -1,11 +1,11 @@
 'use client';
 
-import { promptSheet, alertSheet } from '@/components/ui/sheet-dialog';
+import { promptSheet, alertSheet, confirmSheet } from '@/components/ui/sheet-dialog';
 import React, { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { offlineDb } from '@/lib/offline/db';
 import { useAppShell } from '@/components/providers/app-shell-provider';
-import { getManagedZiyara, setSelectedZiyaraId } from '@/lib/ziyara/current';
+import { getManagedZiyara, setSelectedZiyaraId, clearSelectedZiyaraId } from '@/lib/ziyara/current';
 
 interface Ziyara {
   id: string;
@@ -37,6 +37,7 @@ export default function VoyagePage() {
   const [shift, setShift] = useState(true);
   const [busy, setBusy] = useState(false);
   const [allZ, setAllZ] = useState<Ziyara[]>([]);
+  const [canActivate, setCanActivate] = useState<Set<string>>(new Set());
   const [nz, setNz] = useState({ title_fr: '', title_ar: '', city: 'Fès', start_date: '', end_date: '', copyFrom: '', copyMembers: false });
   const [fb, setFb] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
 
@@ -48,7 +49,18 @@ export default function VoyagePage() {
       setF(data);
     }
     const { data: all } = await supabase.from('ziyaras').select('*').order('start_date', { ascending: false });
-    setAllZ((all ?? []) as Ziyara[]);
+    // Seuls les voyages où l'on est gestionnaire sont gérables ici.
+    const { data: { session } } = await supabase.auth.getSession();
+    const [mine, principals] = await Promise.all([
+      supabase.from('group_members').select('ziyara_id, role, is_principal').eq('user_id', session?.user.id ?? ''),
+      supabase.from('group_members').select('ziyara_id').eq('role', 'cheikh').eq('is_principal', true),
+    ]);
+    const cheikhOf = new Set((mine.data ?? []).filter((r) => r.role === 'cheikh').map((r) => r.ziyara_id as string));
+    const principalOf = new Set((mine.data ?? []).filter((r) => r.role === 'cheikh' && r.is_principal).map((r) => r.ziyara_id as string));
+    const withPrincipal = new Set((principals.data ?? []).map((r) => r.ziyara_id as string));
+    // Rendre actif : réservé au gestionnaire principal (ou à tout gestionnaire si le voyage n'a pas de principal).
+    setCanActivate(new Set([...cheikhOf].filter((id) => principalOf.has(id) || !withPrincipal.has(id))));
+    setAllZ(((all ?? []) as Ziyara[]).filter((z) => cheikhOf.has(z.id)));
   }, []);
 
   useEffect(() => {
@@ -119,14 +131,22 @@ export default function VoyagePage() {
     }
   }
 
+  const activeId = () => allZ.find((z) => z.is_active)?.id ?? null;
+
   function manage(id: string) {
-    setSelectedZiyaraId(id);
+    setSelectedZiyaraId(id, activeId());
     setFb(null);
     void load();
   }
 
   async function makeActive(id: string) {
+    const target = allZ.find((z) => z.id === id);
+    const ok = await confirmSheet(isAr
+      ? `جعل «${target?.title_ar ?? ''}» الرحلة الظاهرة لجميع الأعضاء؟ ستنتقل هواتفهم إليها عند المزامنة التالية.`
+      : `Rendre « ${target?.title_fr ?? ''} » actif ? Tous les membres basculeront sur ce voyage à leur prochaine synchronisation.`);
+    if (!ok) return;
     const { error } = await createClient().rpc('set_active_ziyara', { p_ziyara_id: id });
+    if (!error) clearSelectedZiyaraId(); // on gère désormais le voyage actif
     setFb(error ? { type: 'err', msg: error.message } : { type: 'ok', msg: isAr ? 'أصبحت هذه الرحلة هي الظاهرة للأعضاء.' : 'Ce voyage est maintenant celui que voient les membres.' });
     await load();
   }
@@ -161,7 +181,7 @@ export default function VoyagePage() {
     });
     setBusy(false);
     if (error) return setFb({ type: 'err', msg: error.message });
-    setSelectedZiyaraId(data as string);
+    setSelectedZiyaraId(data as string, activeId());
     setNz({ title_fr: '', title_ar: '', city: 'Fès', start_date: '', end_date: '', copyFrom: '', copyMembers: false });
     setFb({ type: 'ok', msg: isAr ? 'تم إنشاء الرحلة.' : 'Voyage créé. Vous le gérez maintenant ; utilisez « Rendre actif » pour que les membres le voient.' });
     await load();
@@ -197,7 +217,7 @@ export default function VoyagePage() {
               </div>
               <div className="flex gap-2">
                 {z.id !== orig.id && <button type="button" onClick={() => manage(z.id)} className="h-10 px-4 rounded-xl border-[1.5px] border-[var(--border-subtle)] text-sm font-semibold">{isAr ? 'إدارة' : 'Gérer'}</button>}
-                {!z.is_active && <button type="button" onClick={() => makeActive(z.id)} className="h-10 px-4 rounded-xl border-[1.5px] border-[var(--accent-primary)] text-[var(--accent-primary)] text-sm font-semibold">{isAr ? 'تفعيل' : 'Rendre actif'}</button>}
+                {!z.is_active && canActivate.has(z.id) && <button type="button" onClick={() => makeActive(z.id)} className="h-10 px-4 rounded-xl border-[1.5px] border-[var(--accent-primary)] text-[var(--accent-primary)] text-sm font-semibold">{isAr ? 'تفعيل' : 'Rendre actif'}</button>}
               </div>
             </div>
           ))}
