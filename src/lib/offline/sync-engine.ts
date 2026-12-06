@@ -226,7 +226,13 @@ export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
 
       if (syncError) {
         syncLog(`envoi refusé${isCurrent ? '' : ' (ancien voyage)'} : ${syncError.message}`);
-        if (!isCurrent) continue; // un ancien voyage ne bloque pas le voyage en cours ; nouvel essai plus tard
+        if (!isCurrent) {
+          // Personne retirée de l'ancien voyage : ces actions ne pourront jamais partir, on les abandonne.
+          if (/non autoris/i.test(syncError.message)) {
+            await offlineDb.outbox.bulkDelete(groupItems.map((m) => m.id!).filter(Boolean));
+          }
+          continue; // un ancien voyage ne bloque pas le voyage en cours ; nouvel essai plus tard
+        }
         setSyncState({ phase: 'error', lastError: `Envoi impossible : ${syncError.message}` });
         return false;
       }
