@@ -12,7 +12,10 @@ export interface DailyPrayerSchedule {
   isFallbackCalculated: boolean;
 }
 
-const FES_TZ = 'Africa/Casablanca';
+// Le Maroc est revenu définitivement à l'heure GMT le 20 septembre 2026 (décret n° 2.26.530).
+// L'heure de Fès est fixée à GMT ici, pour ne pas dépendre des réglages de fuseau du téléphone :
+// un téléphone pas à jour pourrait encore se croire en GMT+1 et décaler les créneaux d'une heure.
+const FES_TZ = 'UTC';
 const FES_COORDS = new Coordinates(34.0181, -5.0078);
 
 export function getFesTodayDate(now: Date = new Date()): string {
