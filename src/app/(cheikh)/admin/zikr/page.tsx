@@ -284,7 +284,31 @@ export default function CheikhZikrConfigPage() {
     setWiz(2);
   }
 
-  const step3Valid = !!chosen && qtyNum > 0 && (period !== 'day' || !!day)
+  // Garde-fou : le réglage « prières » est propre au zikr entier. Une fois le zikr attribué, toute nouvelle
+  // attribution doit garder le même réglage (mêmes prières, mêmes proportions, ou « dans la journée »),
+  // sinon les quantités des attributions se mélangeraient (ex. 200 après la prière qui deviendraient 350).
+  const ratioSig = (pl: SlotPlan | null | undefined) => {
+    if (!pl?.length) return '';
+    const sum = pl.reduce((a, p) => a + p.qty, 0) || 1;
+    return pl.map((p) => `${p.slot}:${(p.qty / sum).toFixed(4)}`).sort().join('|');
+  };
+  const describePlan = (pl: SlotPlan | null | undefined) => {
+    if (!pl?.length) return isAr ? '«خلال اليوم»' : '« dans la journée »';
+    return isAr ? `«بعد ${pl.map((p) => slotLabel(p.slot)).join('، ')}»` : `« ${pl.map((p) => slotLabel(p.slot).toLowerCase()).join(', ')} »`;
+  };
+  const alreadyAssigned = !!chosen && (chosen.total_target ?? 0) > 0;
+  const newPlanForZikr: SlotPlan | null = period !== 'stay' ? effPlan : null;
+  const prayersIncomplete = prayerMode && !effPlan; // l'utilisateur n'a pas encore choisi ses prières
+  const conflict = alreadyAssigned && !prayersIncomplete && ratioSig(newPlanForZikr) !== ratioSig(chosen!.slot_plan);
+  function separateZikr() {
+    if (!chosen) return;
+    const suffixFr = newPlanForZikr ? ' – après prière' : ' – dans la journée';
+    const suffixAr = newPlanForZikr ? ' – بعد الصلاة' : ' – خلال اليوم';
+    setNFr(chosen.name_fr + suffixFr); setNAr(chosen.name_ar + suffixAr); setNText(chosen.arabic_text ?? ''); setNPrivate(chosen.is_private ?? false);
+    setZikrId(''); setWiz(1);
+  }
+
+  const step3Valid = !conflict && !!chosen && qtyNum > 0 && (period !== 'day' || !!day)
     && (!prayerMode || (kind === 'per_person' ? plan.length > 0 : splitPrayers.length > 0));
 
   async function validate() {
@@ -342,20 +366,6 @@ export default function CheikhZikrConfigPage() {
   const warnings: string[] = [];
   if (chosen && (chosen.total_target ?? 0) > 0) {
     warnings.push(isAr ? `هذا الذكر لديه بالفعل ${nf(chosen.total_target ?? 0)} موزَّع: هذا التعيين يُضاف إليه ولا يستبدله.` : `Ce zikr a déjà ${nf(chosen.total_target ?? 0)} attribués : cette attribution s'AJOUTE, elle ne remplace pas.`);
-  }
-  // Le lien avec les prières est un réglage du zikr entier : le changer touche aussi les attributions déjà faites.
-  if (chosen && (chosen.total_target ?? 0) > 0) {
-    const newPlan = period !== 'stay' ? effPlan : null;
-    // Comparaison indépendante de l'ordre des clés ; en « réparti », seules les prières comptent (parts égales).
-    const sig = (pl: SlotPlan | null, slotsOnly: boolean) => (pl ?? []).map((p) => (slotsOnly ? p.slot : `${p.slot}:${p.qty}`)).sort().join('|');
-    const slotsOnly = kind === 'split' && chosen.distribution_mode !== 'per_person';
-    if (sig(newPlan, slotsOnly) !== sig(chosen.slot_plan, slotsOnly)) {
-      warnings.push(newPlan
-        ? (chosen.slot_plan?.length
-          ? (isAr ? 'خطة الصلوات الجديدة ستحل محل القديمة لكل هذا الذكر.' : 'Le nouveau réglage « après les prières » remplacera l’ancien pour tout ce zikr (y compris les attributions déjà faites).')
-          : (isAr ? 'الربط بالصلوات سيُطبَّق على كل هذا الذكر، بما فيه التعيينات السابقة.' : 'Le lien avec les prières s’appliquera à tout ce zikr, y compris aux attributions déjà faites (elles ne seront plus « dans la journée »).'))
-        : (isAr ? 'سيُلغى الربط بالصلوات لكل هذا الذكر.' : 'Le lien avec les prières sera retiré pour tout ce zikr (y compris les attributions déjà faites) : tout sera « libre dans la journée ».'));
-    }
   }
   if (chosen?.is_private) warnings.push(isAr ? 'ذكر خاص: لا يراه إلا المختارون.' : 'Zikr privé : seules les personnes choisies le verront.');
 
@@ -496,6 +506,19 @@ export default function CheikhZikrConfigPage() {
                   <input type="checkbox" className="h-5 w-5 accent-[var(--accent-primary)]" checked={carry} onChange={(e) => setCarry(e.target.checked)} />
                   {isAr ? 'ترحيل غير المنجز إلى اليوم التالي' : 'Reporter le non-fait au lendemain'}
                 </label>
+              )}
+              {conflict && chosen && (
+                <div role="alert" className="rounded-xl border-[1.5px] border-[var(--status-late)] bg-[var(--status-late-soft)] p-3.5 text-sm space-y-3">
+                  <p>
+                    {isAr
+                      ? `«${zName(chosen)}» معيَّن بالفعل ${describePlan(chosen.slot_plan)}. لكي لا تختلط الكميات، يجب أن يتبع التعيين الجديد نفس الإعداد. لإعداد آخر، أنشئ ذكرًا منفصلًا.`
+                      : `« ${zName(chosen)} » est déjà attribué ${describePlan(chosen.slot_plan)}. Pour que les quantités ne se mélangent pas, une nouvelle attribution doit suivre le même réglage. Pour un autre réglage, créez un zikr séparé.`}
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    <button type="button" onClick={() => loadZikrConfig(chosen)} className={btn}>{isAr ? 'استعمال إعداد الذكر' : 'Reprendre le réglage du zikr'}</button>
+                    <button type="button" onClick={separateZikr} className={btn}>{isAr ? 'إنشاء ذكر منفصل' : 'Créer un zikr séparé'}</button>
+                  </div>
+                </div>
               )}
               <div className="flex flex-wrap gap-3">
                 <button type="button" onClick={() => setWiz(2)} className={`${btn} h-12`}>{isAr ? 'رجوع' : '‹ Retour'}</button>
