@@ -11,7 +11,9 @@ import {
   cancelZikrEntryOfflineFirst,
 } from '@/lib/offline/sync-engine';
 import { syncLog } from '@/lib/offline/sync-state';
-import { getFesCurrentTime, getFesTodayDate, getFesPrayerTimes } from '@/lib/prayer/fes-schedule';
+import { getFesPrayerTimes } from '@/lib/prayer/fes-schedule';
+import { goalParts, splitDayGoal } from '@/lib/slots';
+import { useFesClock } from '@/lib/prayer/use-fes-clock';
 import { useAppShell } from '@/components/providers/app-shell-provider';
 import { CounterSheet } from '@/components/member/counter-sheet';
 import { useBadgeCounts } from '@/lib/badges/use-badges';
@@ -27,6 +29,11 @@ interface CardView {
   remaining: number;
   pct: number;
   groupSummary?: LocalGroupSummary;
+  /** Programme (initial) et part reçue en cours de séjour, pour le découpage par créneau. */
+  baseTarget?: number;
+  extraTarget?: number;
+  /** Carte de la part reçue : libre dans la journée. */
+  extra?: boolean;
 }
 
 const PRAYER_IDX: Record<string, number> = { morning: 0, fajr: 1, dhuhr: 2, asr: 3, maghrib: 4, isha: 5, night: 6 };
@@ -53,7 +60,8 @@ export default function MemberProgramPage() {
   const entries = useLiveQuery(() => offlineDb.entries.toArray(), []) ?? [];
   const groupSummary = useLiveQuery(() => offlineDb.groupSummary.toArray(), []) ?? [];
 
-  const fesToday = useMemo(() => getFesTodayDate(), []);
+  // Date et heure de Fès qui avancent seules (l'app peut rester ouverte toute la nuit).
+  const { today: fesToday, time: fesTime } = useFesClock();
   const startDate = profile?.startDate || '2026-12-19';
   const endDate = profile?.endDate || '2026-12-27';
   const [pickedDate, setPickedDate] = useState<string | null>(null);
@@ -118,6 +126,12 @@ export default function MemberProgramPage() {
         (acc, g) => acc + Math.max(0, g.initialTarget + g.adjustedDelta),
         0
       );
+      let baseTarget = 0, extraTarget = 0;
+      for (const g of matchingGoals) {
+        const p = goalParts(g.initialTarget, g.adjustedDelta);
+        baseTarget += p.base;
+        extraTarget += p.extra;
+      }
       const slot: TimeSlot = matchingGoals[0]?.slot || z.defaultSlot || 'anytime';
 
       const donePersonal = entries
@@ -143,6 +157,8 @@ export default function MemberProgramPage() {
         remaining,
         pct,
         groupSummary: gSum,
+        baseTarget,
+        extraTarget,
       } as CardView;
     });
   }, [zikrDefs, goals, entries, selectedDate, groupSummary]);
@@ -157,25 +173,20 @@ export default function MemberProgramPage() {
         out.push(c);
         continue;
       }
-      const sum = plan.reduce((a, p) => a + p.qty, 0) || 1;
-      let left = c.effectiveTarget;
-      let doneLeft = c.donePersonal;
-      plan.forEach((p, i) => {
-        const isLast = i === plan.length - 1;
-        const target = isLast ? left : Math.min(left, Math.floor((c.effectiveTarget * p.qty) / sum));
-        left -= target;
-        const done = isLast ? Math.max(0, doneLeft) : Math.min(target, doneLeft);
-        doneLeft -= done;
+      // La part reçue en cours de séjour (redistribution, report) n'est pas répartie sur les prières :
+      // elle forme une carte « Libre dans la journée ».
+      for (const part of splitDayGoal(plan, c.baseTarget ?? c.effectiveTarget, c.extraTarget ?? 0, c.donePersonal)) {
         out.push({
           ...c,
-          key: `${c.zikr.id}:${p.slot}`,
-          slot: p.slot,
-          effectiveTarget: target,
-          donePersonal: done,
-          remaining: Math.max(0, target - done),
-          pct: target > 0 ? Math.min(100, Math.round((done / target) * 100)) : 100,
+          key: part.extra ? `${c.zikr.id}:extra` : `${c.zikr.id}:${part.slot}`,
+          slot: part.slot as TimeSlot,
+          effectiveTarget: part.target,
+          donePersonal: part.done,
+          remaining: Math.max(0, part.target - part.done),
+          pct: part.target > 0 ? Math.min(100, Math.round((part.done / part.target) * 100)) : 100,
+          extra: part.extra,
         });
-      });
+      }
     }
     return out;
   }, [baseCards]);
@@ -190,7 +201,7 @@ export default function MemberProgramPage() {
   // Retard par jour (jours passés et créneaux déjà dépassés aujourd'hui), avec le même découpage par créneau que les cartes.
   const lateByDay = useMemo(() => {
     const pt = getFesPrayerTimes(fesToday) as unknown as Record<string, string>;
-    const now = getFesCurrentTime();
+    const now = fesTime;
     let curIdx = -1;
     for (const sl of ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha']) if (pt[sl] && now >= pt[sl]) curIdx = PRAYER_IDX[sl];
     const out = new Map<string, number>();
@@ -199,27 +210,25 @@ export default function MemberProgramPage() {
       let n = 0;
       for (const z of zikrDefs) {
         if (z.scope === 'stay') continue;
-        const target = goals.filter((g) => g.zikrId === z.id && g.targetDate === d).reduce((a, g) => a + Math.max(0, g.initialTarget + g.adjustedDelta), 0);
+        const dayGoals = goals.filter((g) => g.zikrId === z.id && g.targetDate === d);
+        const target = dayGoals.reduce((a, g) => a + Math.max(0, g.initialTarget + g.adjustedDelta), 0);
         if (target <= 0) continue;
         const done = entries.filter((e) => e.zikrId === z.id && e.source === 'personal' && e.status === 'active' && e.entryDate === d).reduce((a, e) => a + e.quantity, 0);
         if (done >= target) continue;
         const plan = z.slotPlan;
         if (!plan || plan.length === 0) { if (d < fesToday) n++; continue; }
-        const sum = plan.reduce((a, p) => a + p.qty, 0) || 1;
-        let left = target, doneLeft = done;
-        plan.forEach((p, i) => {
-          const last = i === plan.length - 1;
-          const t = last ? left : Math.min(left, Math.floor((target * p.qty) / sum));
-          left -= t;
-          const dn = last ? Math.max(0, doneLeft) : Math.min(t, doneLeft);
-          doneLeft -= dn;
-          if (t - dn > 0 && (d < fesToday || (PRAYER_IDX[p.slot] ?? 9) < curIdx)) n++;
-        });
+        let base = 0, extra = 0;
+        for (const g of dayGoals) { const p = goalParts(g.initialTarget, g.adjustedDelta); base += p.base; extra += p.extra; }
+        for (const part of splitDayGoal(plan, base, extra, done)) {
+          if (part.target - part.done <= 0) continue;
+          // La part reçue (libre dans la journée) n'est en retard qu'une fois le jour passé.
+          if (d < fesToday || (!part.extra && (PRAYER_IDX[part.slot] ?? 9) < curIdx)) n++;
+        }
       }
       if (n > 0) out.set(d, n);
     }
     return out;
-  }, [stayDates, fesToday, zikrDefs, goals, entries]);
+  }, [stayDates, fesToday, fesTime, zikrDefs, goals, entries]);
   const lateToday = lateByDay.get(fesToday) ?? 0;
   const lateDaysBefore = [...lateByDay.keys()].filter((d) => d < fesToday);
 
@@ -325,7 +334,7 @@ export default function MemberProgramPage() {
                         </p>
                       )}
                       <div className="mt-2 text-[11px] font-semibold uppercase tracking-wide text-[var(--accent-primary)]">
-                        {zikr.slotPlan?.length ? (isAr ? 'حصتي لهذا الوقت' : 'Ma part pour ce créneau') : zikr.scope === 'stay' ? (isAr ? 'حصتي للزيارة' : 'Ma part du séjour') : (isAr ? 'حصتي اليوم' : 'Ma part du jour')}
+                        {card.extra ? (isAr ? 'حصة أُسندت إليّ · خلال اليوم' : 'Part reçue · dans la journée') : zikr.slotPlan?.length ? (isAr ? 'حصتي لهذا الوقت' : 'Ma part pour ce créneau') : zikr.scope === 'stay' ? (isAr ? 'حصتي للزيارة' : 'Ma part du séjour') : (isAr ? 'حصتي اليوم' : 'Ma part du jour')}
                       </div>
                       <div className="tabular-nums flex items-baseline gap-2 flex-wrap">
                         <span className="text-[28px] leading-tight font-bold">{nf(donePersonal)}</span>
@@ -357,14 +366,14 @@ export default function MemberProgramPage() {
   // Créneau en cours (aujourd'hui) : la dernière prière passée. Il est affiché en premier.
   const nowSlot = useMemo(() => {
     if (selectedDate !== fesToday) return null;
-    const now = getFesCurrentTime();
+    const now = fesTime;
     let cur: TimeSlot | null = null;
     for (const sl of ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'] as TimeSlot[]) {
       const tm = (prayerTimes as unknown as Record<string, string>)[sl];
       if (tm && now >= tm) cur = sl;
     }
     return cur;
-  }, [selectedDate, fesToday, prayerTimes]);
+  }, [selectedDate, fesToday, fesTime, prayerTimes]);
   // Ordre d'affichage : Maintenant → Dans la journée → En retard → Plus tard → créneaux entièrement faits.
   const slotPhase = useCallback((slot: TimeSlot): 'now' | 'free' | 'late' | 'later' => {
     if (slot === 'anytime') return 'free';

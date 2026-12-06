@@ -9,6 +9,7 @@ import { createClient } from '@/lib/supabase/client';
 import { getManagedZiyara, pickMemberRow } from '@/lib/ziyara/current';
 import { useAppShell } from '@/components/providers/app-shell-provider';
 import { getFesCurrentTime, getFesPrayerTimes, getFesTodayDate } from '@/lib/prayer/fes-schedule';
+import { goalParts, splitDayGoal } from '@/lib/slots';
 
 type DashboardView = 'overview' | 'by_zikr' | 'by_member' | 'by_day' | 'stay_total';
 
@@ -238,17 +239,16 @@ export default function CheikhRealtimeDashboard() {
             rows.push({ member: m, zikr: z, date: d, slot: null, remaining: target - done, overdue: d !== null && d < today });
             continue;
           }
-          const sum = plan.reduce((a, p) => a + p.qty, 0) || 1;
-          let left = target, doneLeft = done;
-          plan.forEach((p, i) => {
-            const last = i === plan.length - 1;
-            const t = last ? left : Math.min(left, Math.floor((target * p.qty) / sum));
-            left -= t;
-            const dn = last ? Math.max(0, doneLeft) : Math.min(t, doneLeft);
-            doneLeft -= dn;
-            const dd: string = d;
-            if (t - dn > 0) rows.push({ member: m, zikr: z, date: dd, slot: p.slot, remaining: t - dn, overdue: dd < today || (dd === today && now >= deadline(dd, p.slot)) });
-          });
+          // Même découpage que l'écran membre : la part reçue (redistribution, report) est libre dans la journée.
+          const dd: string = d;
+          const { base, extra } = goalParts(g.initial_target, g.adjusted_delta);
+          for (const part of splitDayGoal(plan, base, extra, done)) {
+            if (part.target - part.done <= 0) continue;
+            rows.push({
+              member: m, zikr: z, date: dd, slot: part.slot, remaining: part.target - part.done,
+              overdue: dd < today || (!part.extra && dd === today && now >= deadline(dd, part.slot)),
+            });
+          }
         }
       }
     }

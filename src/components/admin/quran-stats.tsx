@@ -4,6 +4,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { Donut, HBars, Kpi, Legend, LineChart } from '@/components/admin/charts';
 import { cycleCount, cycleRange } from '@/lib/quran/cycle';
+import { getFesTodayDate } from '@/lib/prayer/fes-schedule';
 
 interface Juz { cycle: number; juz: number; member_id: string | null; done_at: string | null }
 interface Member { id: string; full_name: string | null; phone_e164: string }
@@ -34,7 +35,7 @@ export function QuranStats({ ziyara, members, days, isAr }: {
     return () => { void sb.removeChannel(ch); };
   }, [ziyara]);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getFesTodayDate();
   const m = useMemo(() => {
     if (!ziyara || !cycleDays) return null;
     const nCycles = cycleCount(ziyara.start_date, ziyara.end_date, cycleDays);

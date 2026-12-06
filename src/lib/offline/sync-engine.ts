@@ -1,4 +1,4 @@
-import { offlineDb, type LocalEntry } from './db';
+import { offlineDb, type LocalEntry, type LocalProfile } from './db';
 import { fetchAll } from '@/lib/supabase/fetch-all';
 import { createClient } from '@/lib/supabase/client';
 import { setSyncState, syncLog } from './sync-state';
@@ -56,6 +56,7 @@ export async function recordZikrEntryOfflineFirst(params: {
       },
       createdAt: createdAtClient,
       attempts: 0,
+      ziyaraId: params.ziyaraId,
     });
   });
 
@@ -97,6 +98,7 @@ export async function cancelZikrEntryOfflineFirst(params: {
       },
       createdAt: nowIso,
       attempts: 0,
+      ziyaraId: params.ziyaraId,
     });
   });
 
@@ -123,6 +125,7 @@ export async function setQuranDoneOfflineFirst(params: {
       payload: { client_mutation_id: clientMutationId, type: 'quran_done', cycle: params.cycle, juz: params.juz, done: params.done },
       createdAt: nowIso,
       attempts: 0,
+      ziyaraId: params.ziyaraId,
     });
   });
   if (typeof navigator !== 'undefined' && navigator.onLine) {
@@ -130,13 +133,67 @@ export async function setQuranDoneOfflineFirst(params: {
   }
 }
 
+type SupabaseBrowser = ReturnType<typeof createClient>;
+
+/** Identifiant « membre » de la personne connectée dans ce voyage (profil du téléphone, sinon serveur). */
+async function resolveMemberId(supabase: SupabaseBrowser, ziyaraId: string): Promise<string | null> {
+  const local = (await offlineDb.profile.toArray()).find((p) => p.ziyaraId === ziyaraId);
+  if (local) return local.memberId;
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session?.user) return null;
+  const { data } = await supabase.from('group_members').select('id').eq('ziyara_id', ziyaraId).eq('user_id', session.user.id).maybeSingle();
+  return (data?.id as string | undefined) ?? null;
+}
+
+/**
+ * Installe le profil du voyage en cours sur le téléphone. Si le téléphone contenait un autre voyage
+ * (ou plusieurs profils), les actions en attente sont d'abord rattachées à leur voyage d'origine,
+ * puis les données de l'ancien voyage sont effacées du téléphone.
+ */
+export async function installProfile(next: LocalProfile): Promise<void> {
+  const existing = await offlineDb.profile.toArray();
+  const changed = existing.length > 1 || (existing.length === 1 && existing[0].memberId !== next.memberId);
+  if (!changed) {
+    await offlineDb.profile.put(next);
+    return;
+  }
+  const old = existing.find((p) => p.memberId !== next.memberId) ?? existing[0];
+  syncLog(`changement de voyage : ${old?.ziyaraTitleFr ?? '?'} → ${next.ziyaraTitleFr}`);
+  await offlineDb.transaction(
+    'rw',
+    [offlineDb.profile, offlineDb.zikrDefs, offlineDb.goals, offlineDb.entries, offlineDb.groupSummary, offlineDb.outbox, offlineDb.quranJuz, offlineDb.quranSettings],
+    async () => {
+      // Les actions en attente sans voyage indiqué (ancienne version) appartiennent à l'ancien voyage.
+      if (old) {
+        const legacy = (await offlineDb.outbox.toArray()).filter((o) => !o.ziyaraId);
+        for (const o of legacy) await offlineDb.outbox.update(o.id!, { ziyaraId: old.ziyaraId });
+      }
+      await Promise.all([
+        offlineDb.profile.clear(),
+        offlineDb.zikrDefs.clear(),
+        offlineDb.goals.clear(),
+        offlineDb.entries.clear(),
+        offlineDb.groupSummary.clear(),
+        offlineDb.quranJuz.clear(),
+        offlineDb.quranSettings.clear(),
+      ]);
+      await offlineDb.profile.put(next);
+    }
+  );
+}
+
 let isSyncRunning = false;
 let syncStartedAt = 0;
+/** Une demande arrivée pendant une synchronisation est rejouée juste après (sinon elle serait perdue). */
+let rerunZiyara: string | null = null;
 
 export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) return false;
   // Garde-fou : une synchronisation « en cours » depuis plus de 60 s est considérée comme perdue.
-  if (isSyncRunning && Date.now() - syncStartedAt < 60000) return false;
+  if (isSyncRunning && Date.now() - syncStartedAt < 60000) {
+    rerunZiyara = ziyaraId;
+    return false;
+  }
 
   isSyncRunning = true;
   syncStartedAt = Date.now();
@@ -148,16 +205,34 @@ export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
     const pending = await offlineDb.outbox.orderBy('id').toArray();
     syncLog(`début : ${pending.length} en attente`);
 
-    if (pending.length > 0) {
-      const mutationsPayload = pending.map((m) => m.payload);
+    // Chaque action part avec le voyage dans lequel elle a été faite (une saisie faite avant un changement
+    // de voyage ne doit jamais être enregistrée dans le nouveau).
+    const groups = new Map<string, typeof pending>();
+    for (const m of pending) {
+      const z = m.ziyaraId ?? ziyaraId;
+      if (!groups.has(z)) groups.set(z, []);
+      groups.get(z)!.push(m);
+    }
+    const ordered = [...groups.entries()].sort(([a], [b]) => (a === ziyaraId ? 1 : 0) - (b === ziyaraId ? 1 : 0));
+
+    for (const [groupZiyara, groupItems] of ordered) {
+      const isCurrent = groupZiyara === ziyaraId;
+      const mutationsPayload = groupItems.map((m) => m.payload);
       const { data: syncData, error: syncError } = await withTimeout(
-        supabase.rpc('sync_member_batch', { p_ziyara_id: ziyaraId, p_mutations: mutationsPayload }),
+        supabase.rpc('sync_member_batch', { p_ziyara_id: groupZiyara, p_mutations: mutationsPayload }),
         20000,
         'envoi'
       );
 
       if (syncError) {
-        syncLog(`envoi refusé : ${syncError.message}`);
+        syncLog(`envoi refusé${isCurrent ? '' : ' (ancien voyage)'} : ${syncError.message}`);
+        if (!isCurrent) {
+          // Personne retirée de l'ancien voyage : ces actions ne pourront jamais partir, on les abandonne.
+          if (/non autoris/i.test(syncError.message)) {
+            await offlineDb.outbox.bulkDelete(groupItems.map((m) => m.id!).filter(Boolean));
+          }
+          continue; // un ancien voyage ne bloque pas le voyage en cours ; nouvel essai plus tard
+        }
         setSyncState({ phase: 'error', lastError: `Envoi impossible : ${syncError.message}` });
         return false;
       }
@@ -169,7 +244,7 @@ export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
       );
       const failed = ((syncData as { failed?: { id: string; error: string }[] } | null)?.failed ?? []) as { id: string; error: string }[];
 
-      const idsToDelete = pending
+      const idsToDelete = groupItems
         .filter((p) => processed.has(p.clientMutationId))
         .map((p) => p.id!)
         .filter(Boolean);
@@ -178,7 +253,7 @@ export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
 
       // Une saisie rejetée ne doit pas rester affichée comme valide : on la marque refusée, avec la raison.
       for (const f of failed) {
-        const m = pending.find((p) => p.clientMutationId === String(f.id));
+        const m = groupItems.find((p) => p.clientMutationId === String(f.id));
         syncLog(`rejet ${m?.type ?? '?'} : ${f.error}`);
         rejectedCount += 1;
         rejectedMsg = f.error;
@@ -193,13 +268,22 @@ export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
       }
     }
 
+    // Uniquement les objectifs, saisies et juz de la personne connectée : un gestionnaire a le droit de voir
+    // ceux de tout le groupe, mais son écran « membre » ne doit montrer que les siens.
+    const memberId = await resolveMemberId(supabase, ziyaraId);
+    if (!memberId) {
+      syncLog('lecture impossible : membre introuvable pour ce voyage');
+      setSyncState({ phase: 'error', lastError: 'Membre introuvable pour ce voyage' });
+      return false;
+    }
+
     const [defsRes, goalsRes, entriesRes, summaryRes, quranRes, quranSetRes] = await withTimeout(
       Promise.all([
         supabase.from('zikr_definitions').select('*').eq('ziyara_id', ziyaraId).order('sort_order'),
-        fetchAll((a, b) => supabase.from('member_goals').select('*').eq('ziyara_id', ziyaraId).order('id').range(a, b)),
-        fetchAll((a, b) => supabase.from('zikr_entries').select('*').eq('ziyara_id', ziyaraId).order('id').range(a, b)),
+        fetchAll((a, b) => supabase.from('member_goals').select('*').eq('ziyara_id', ziyaraId).eq('member_id', memberId).order('id').range(a, b)),
+        fetchAll((a, b) => supabase.from('zikr_entries').select('*').eq('ziyara_id', ziyaraId).eq('member_id', memberId).order('id').range(a, b)),
         supabase.rpc('get_group_zikr_summary', { p_ziyara_id: ziyaraId }),
-        supabase.from('quran_juz').select('id, cycle, juz, assigned_by, done_at').eq('ziyara_id', ziyaraId),
+        supabase.from('quran_juz').select('id, cycle, juz, assigned_by, done_at').eq('ziyara_id', ziyaraId).eq('member_id', memberId),
         supabase.from('quran_settings').select('*').eq('ziyara_id', ziyaraId).maybeSingle(),
       ]),
       25000,
@@ -215,8 +299,13 @@ export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
 
     await offlineDb.transaction(
       'rw',
-      [offlineDb.zikrDefs, offlineDb.goals, offlineDb.entries, offlineDb.groupSummary, offlineDb.outbox, offlineDb.quranJuz, offlineDb.quranSettings],
+      [offlineDb.profile, offlineDb.zikrDefs, offlineDb.goals, offlineDb.entries, offlineDb.groupSummary, offlineDb.outbox, offlineDb.quranJuz, offlineDb.quranSettings],
       async () => {
+        // Le voyage a changé pendant la lecture : ces données ne sont plus celles du téléphone.
+        if (!(await offlineDb.profile.toArray()).some((p) => p.ziyaraId === ziyaraId)) {
+          syncLog('lecture ignorée : le voyage a changé entre-temps');
+          return;
+        }
         if (defsRes.data) {
           await offlineDb.zikrDefs.clear();
           await offlineDb.zikrDefs.bulkPut(
@@ -252,6 +341,14 @@ export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
           const stillQueued = new Set(
             (await offlineDb.outbox.toArray()).map((o) => o.clientMutationId)
           );
+          // Une saisie déjà envoyée qui n'existe plus sur le serveur (données effacées, ou saisie d'une autre
+          // personne gardée par une ancienne version) est retirée. Les saisies pas encore envoyées et les refus restent.
+          const onServer = new Set(entriesRes.data.map((e) => e.client_mutation_id as string));
+          const stale = (await offlineDb.entries.toArray())
+            .filter((e) => e.synced && !onServer.has(e.clientMutationId) && !stillQueued.has(e.clientMutationId)
+              && !(e.cancelReason ?? '').startsWith('Refusé par le serveur'))
+            .map((e) => e.clientMutationId);
+          if (stale.length) await offlineDb.entries.bulkDelete(stale);
           for (const e of entriesRes.data) {
             if (!stillQueued.has(e.client_mutation_id)) {
               await offlineDb.entries.put({
@@ -332,5 +429,8 @@ export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
     return false;
   } finally {
     isSyncRunning = false;
+    const again = rerunZiyara;
+    rerunZiyara = null;
+    if (again) setTimeout(() => { void flushOutboxAndPull(again); }, 0);
   }
 }

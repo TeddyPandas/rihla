@@ -9,6 +9,7 @@ import { flushOutboxAndPull } from '@/lib/offline/sync-engine';
 import { clearSyncLog, readSyncLog, useSyncState } from '@/lib/offline/sync-state';
 import { createClient } from '@/lib/supabase/client';
 import { useAppShell } from '@/components/providers/app-shell-provider';
+import { forgetPushSubscription } from '@/lib/push/client';
 
 export default function ProfilPage() {
   const { lang, setLang, theme, toggleTheme, palette, setPalette, arSize, setArSize, isOnline } = useAppShell();
@@ -50,6 +51,8 @@ export default function ProfilPage() {
     // Chaque étape a un délai maximum : la déconnexion ne doit jamais rester figée (réseau lent, hors-ligne…).
     const cap = <T,>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<void>((r) => setTimeout(r, ms))]);
     try {
+      // D'abord (encore connecté) : ce téléphone ne recevra plus les notifications de cette personne.
+      await cap(forgetPushSubscription(), 3000);
       await cap(createClient().auth.signOut({ scope: 'local' }), 3000);
       await cap(Promise.all([
         offlineDb.profile.clear(),

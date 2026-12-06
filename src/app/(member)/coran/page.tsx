@@ -1,15 +1,15 @@
 'use client';
 
 import { confirmSheet } from '@/components/ui/sheet-dialog';
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { offlineDb } from '@/lib/offline/db';
 import { flushOutboxAndPull, setQuranDoneOfflineFirst } from '@/lib/offline/sync-engine';
 import { createClient } from '@/lib/supabase/client';
-import { getFesTodayDate } from '@/lib/prayer/fes-schedule';
 import { currentCycle, cycleCount, cycleRange } from '@/lib/quran/cycle';
 import { Celebrate, type Celebration } from '@/components/member/celebrate';
 import { useAppShell } from '@/components/providers/app-shell-provider';
+import { useFesClock } from '@/lib/prayer/use-fes-clock';
 
 interface JuzState { juz: number; status: 'free' | 'mine' | 'taken'; done: boolean }
 interface Progress { cycle: number; assigned: number; done: number }
@@ -27,7 +27,7 @@ export default function MemberQuranPage() {
   const endDate = profile?.endDate || '2026-12-27';
   const cycleDays = settings?.cycleDays ?? 2;
   const total = cycleCount(startDate, endDate, cycleDays);
-  const today = useMemo(() => getFesTodayDate(), []);
+  const { today } = useFesClock(60000);
   const [picked, setPicked] = useState<number | null>(null);
   const cycle = picked ?? currentCycle(startDate, endDate, cycleDays, today);
   const range = cycleRange(startDate, endDate, cycleDays, cycle);

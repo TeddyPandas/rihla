@@ -7,6 +7,7 @@ import { useAppShell } from '@/components/providers/app-shell-provider';
 import type { CountryCode } from 'libphonenumber-js';
 import { sanitizePhoneDigits } from '@/lib/auth/phone';
 import { getManagedZiyara } from '@/lib/ziyara/current';
+import { confirmSheet, promptSheet } from '@/components/ui/sheet-dialog';
 
 interface MemberRow {
   id: string;
@@ -17,6 +18,8 @@ interface MemberRow {
   must_change_password: boolean;
   last_synced_at: string | null;
   created_at: string;
+  user_id: string;
+  is_principal: boolean;
 }
 
 export default function CheikhMembersPage() {
@@ -33,6 +36,7 @@ export default function CheikhMembersPage() {
   const [fullName, setFullName] = useState('');
   const [creating, setCreating] = useState(false);
   const [ziyaraId, setZiyaraId] = useState<string | null>(null);
+  const [myUserId, setMyUserId] = useState<string | null>(null);
   const [feedback, setFeedback] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
 
   const loadMembers = useCallback(async () => {
@@ -42,9 +46,11 @@ export default function CheikhMembersPage() {
     if (!z) { setLoading(false); return; }
     const { data } = await supabase
       .from('group_members')
-      .select('id, ziyara_id, phone_e164, full_name, role, must_change_password, last_synced_at, created_at')
+      .select('id, ziyara_id, phone_e164, full_name, role, must_change_password, last_synced_at, created_at, user_id, is_principal')
       .eq('ziyara_id', z.id)
       .order('created_at', { ascending: true });
+    const { data: { session } } = await supabase.auth.getSession();
+    setMyUserId(session?.user.id ?? null);
     if (data) setMembers(data as MemberRow[]);
     setLoading(false);
   }, []);
@@ -52,6 +58,8 @@ export default function CheikhMembersPage() {
   useEffect(() => {
     void loadMembers();
   }, [loadMembers]);
+
+  const amPrincipal = members.some((x) => x.user_id === myUserId && x.role === 'cheikh' && x.is_principal);
 
   async function toggleManager(m: MemberRow) {
     const next = m.role === 'cheikh' ? 'member' : 'cheikh';
@@ -73,6 +81,53 @@ export default function CheikhMembersPage() {
           : isAr ? 'تم سحب صفة المسؤول.' : 'Rôle de gestionnaire retiré.',
     });
     await loadMembers();
+  }
+
+  // Actions sur un membre : corriger le nom, réinitialiser le mot de passe, retirer du voyage.
+  async function memberAction(method: 'PATCH' | 'DELETE', payload: Record<string, unknown>, okMsg: string) {
+    setFeedback(null);
+    try {
+      const res = await fetch('/api/admin/members', {
+        method,
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      const json = await res.json().catch(() => ({}));
+      if (!res.ok) { setFeedback({ type: 'err', msg: json.error || 'Erreur' }); return; }
+      setFeedback({ type: 'ok', msg: okMsg });
+      await loadMembers();
+    } catch {
+      setFeedback({ type: 'err', msg: isAr ? 'خطأ في الشبكة' : 'Erreur réseau' });
+    }
+  }
+
+  async function renameMember(m: MemberRow) {
+    const name = (await promptSheet(isAr ? 'الاسم الكامل' : 'Nom complet', m.full_name ?? ''))?.trim();
+    if (!name || name === m.full_name) return;
+    await memberAction('PATCH', { memberId: m.id, fullName: name }, isAr ? 'تم تعديل الاسم.' : 'Nom corrigé.');
+  }
+
+  async function resetPassword(m: MemberRow) {
+    const pwd = (await promptSheet(
+      isAr
+        ? `كلمة مرور مؤقتة جديدة لـ ${m.full_name ?? m.phone_e164} (6 أحرف على الأقل). سيختار كلمة مرور جديدة عند الدخول.`
+        : `Nouveau mot de passe provisoire pour ${m.full_name ?? m.phone_e164} (6 caractères minimum). La personne en choisira un nouveau à sa connexion.`,
+      'Ziyara2026'
+    ))?.trim();
+    if (!pwd) return;
+    await memberAction('PATCH', { memberId: m.id, resetPassword: true, newPassword: pwd },
+      isAr ? `تمت إعادة التعيين. كلمة المرور المؤقتة: ${pwd}` : `Mot de passe réinitialisé. Mot de passe provisoire : ${pwd}`);
+  }
+
+  async function removeMember(m: MemberRow) {
+    const ok = await confirmSheet(
+      isAr
+        ? `إزالة ${m.full_name ?? m.phone_e164} من هذه الرحلة؟ (ممكن فقط إذا لم يسجّل أي شيء بعد)`
+        : `Retirer ${m.full_name ?? m.phone_e164} de ce voyage ? (possible seulement si la personne n'a encore rien enregistré)`,
+      { confirmLabel: isAr ? 'إزالة' : 'Retirer', danger: true }
+    );
+    if (!ok) return;
+    await memberAction('DELETE', { memberId: m.id }, isAr ? 'تمت الإزالة.' : 'Personne retirée du voyage.');
   }
 
   async function handleCreateMember(e: React.FormEvent) {
@@ -100,7 +155,11 @@ export default function CheikhMembersPage() {
 
       setFeedback({
         type: 'ok',
-        msg: isAr
+        msg: json.existingAccount
+          ? isAr
+            ? `أُضيف إلى الرحلة (${json.member.phone_e164}). لديه حساب سابق: يحتفظ بكلمة المرور الخاصة به، وليس كلمة المرور المؤقتة.`
+            : `Ajouté au voyage (${json.member.phone_e164}). Cette personne avait déjà un compte : elle garde SON mot de passe, pas le mot de passe provisoire.`
+          : isAr
           ? `تم إنشاء الحساب بنجاح (${json.member.phone_e164})`
           : `Compte créé avec succès (${json.member.phone_e164})`,
       });
@@ -263,6 +322,23 @@ export default function CheikhMembersPage() {
                       ? isAr ? 'سحب صفة المسؤول' : 'Retirer gestionnaire'
                       : isAr ? 'تعيين مسؤولاً' : 'Nommer gestionnaire'}
                   </button>
+
+                  <button type="button" onClick={() => void renameMember(m)}
+                    className="h-9 px-3 rounded-lg border border-[var(--border-subtle)] font-semibold">
+                    {isAr ? 'تعديل الاسم' : 'Renommer'}
+                  </button>
+                  {amPrincipal && m.user_id !== myUserId && (
+                    <button type="button" onClick={() => void resetPassword(m)}
+                      className="h-9 px-3 rounded-lg border border-[var(--border-subtle)] font-semibold">
+                      {isAr ? 'كلمة المرور' : 'Mot de passe'}
+                    </button>
+                  )}
+                  {m.user_id !== myUserId && !m.is_principal && (m.role !== 'cheikh' || amPrincipal) && (
+                    <button type="button" onClick={() => void removeMember(m)}
+                      className="h-9 px-3 rounded-lg border border-[var(--status-late)] text-[var(--status-late)] font-semibold">
+                      {isAr ? 'إزالة' : 'Retirer'}
+                    </button>
+                  )}
 
                   <span className="text-[var(--text-secondary)] tabular-nums">
                     {m.last_synced_at

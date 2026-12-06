@@ -7,6 +7,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { useAppShell } from '@/components/providers/app-shell-provider';
 import { getManagedZiyara } from '@/lib/ziyara/current';
+import { getFesTodayDate } from '@/lib/prayer/fes-schedule';
 
 interface M { id: string; full_name: string | null; phone_e164: string; role: string }
 
@@ -31,7 +32,7 @@ export default function RemindersPage() {
     const z = await getManagedZiyara<{ id: string }>(supabase, 'id');
     if (!z) return;
     setZiyaraId(z.id);
-    const today = new Date().toISOString().slice(0, 10);
+    const today = getFesTodayDate();
     const [m, g, e] = await Promise.all([
       supabase.from('group_members').select('id, full_name, phone_e164, role').eq('ziyara_id', z.id).order('created_at'),
       fetchAll((a, b) => supabase.from('member_goals').select('member_id, zikr_id, target_date, initial_target, adjusted_delta').eq('ziyara_id', z.id).lt('target_date', today).order('id').range(a, b)),

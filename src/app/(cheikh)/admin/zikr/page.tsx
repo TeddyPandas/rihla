@@ -9,6 +9,7 @@ import { useAppShell } from '@/components/providers/app-shell-provider';
 import type { TimeSlot } from '@/lib/offline/db';
 import { listDays, previewDistribution, type DistributionMode } from '@/lib/distribution';
 import { SlotPlanEditor, type SlotPlan } from '@/components/admin/slot-plan-editor';
+import { kickPushDispatch } from '@/lib/push/kick';
 
 interface ZikrDefRow {
   id: string; ziyara_id: string; name_fr: string; name_ar: string; arabic_text: string | null;
@@ -219,6 +220,7 @@ export default function CheikhZikrConfigPage() {
         : `✔ Répartition enregistrée entre ${r?.participants ?? selectedMembers.size} participant(s). Surplus gardé par vous : ${nf(r?.surplus_to_manager ?? 0)}. Le formulaire est remis à zéro.` });
       resetAssignForm();
     }
+    kickPushDispatch(ziyara.id); // fait sonner les téléphones des personnes concernées
     await loadData();
   }
 

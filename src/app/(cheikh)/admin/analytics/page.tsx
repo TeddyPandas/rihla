@@ -9,6 +9,7 @@ import { listDays } from '@/lib/distribution';
 import { BarChart, Donut, HBars, Heatmap, Kpi, Legend, LineChart } from '@/components/admin/charts';
 import { QuranStats } from '@/components/admin/quran-stats';
 import Link from 'next/link';
+import { getFesTodayDate } from '@/lib/prayer/fes-schedule';
 
 interface ZikrDef { id: string; name_fr: string; name_ar: string }
 interface MemberRow { id: string; full_name: string | null; phone_e164: string }
@@ -65,7 +66,7 @@ export default function CheikhAnalyticsPage() {
     return () => { void supabase.removeChannel(ch); };
   }, [load]);
 
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getFesTodayDate();
   const eff = (g: GoalRow) => Math.max(0, g.initial_target + g.adjusted_delta);
 
   const m = useMemo(() => {

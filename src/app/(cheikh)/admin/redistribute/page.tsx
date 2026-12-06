@@ -8,6 +8,8 @@ import { getManagedZiyara, pickMemberRow } from '@/lib/ziyara/current';
 import { useAppShell } from '@/components/providers/app-shell-provider';
 import { listDays } from '@/lib/distribution';
 import { NameSearch, nameMatch } from '@/components/admin/name-search';
+import { getFesTodayDate } from '@/lib/prayer/fes-schedule';
+import { kickPushDispatch } from '@/lib/push/kick';
 
 interface MemberItem { id: string; full_name: string | null; phone_e164: string }
 interface ZikrItem { id: string; name_fr: string; name_ar: string }
@@ -89,7 +91,7 @@ export default function CheikhRedistributePage() {
   useEffect(() => { void loadData(); }, [loadData]);
 
   const days = useMemo(() => (ziyara ? listDays(ziyara.start_date, ziyara.end_date) : []), [ziyara]);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = getFesTodayDate();
   const memberName = (id: string | null) => {
     const m = members.find((x) => x.id === id);
     return m ? m.full_name || m.phone_e164 : '—';
@@ -233,6 +235,7 @@ export default function CheikhRedistributePage() {
       else done++;
     }
     setBusy(false);
+    if (done > 0) kickPushDispatch(ziyara.id); // fait sonner les téléphones des personnes concernées
     setFb(errors.length === 0
       ? { type: 'ok', msg: isAr ? `تمت إعادة التوزيع (${done}).` : `Redistribution effectuée (${done} cycle(s)).` }
       : { type: 'err', msg: `${done} OK, ${errors.length} en erreur — ${errors.slice(0, 3).join(' | ')}` });
