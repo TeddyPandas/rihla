@@ -1,5 +1,6 @@
 'use client';
 
+import { Moon, Sun } from 'lucide-react';
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { createClient } from '@/lib/supabase/client';
@@ -120,7 +121,7 @@ export default function LoginPage() {
             aria-label={isAr ? 'تغيير المظهر' : 'Changer de thème'}
             className="h-12 w-12 rounded-xl border-[1.5px] border-[var(--border-subtle)] text-lg"
           >
-            {theme === 'light' ? '☾' : '☀'}
+            {theme === 'light' ? <Moon size={18} aria-hidden="true" /> : <Sun size={18} aria-hidden="true" />}
           </button>
           <button
             type="button"

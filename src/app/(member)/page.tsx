@@ -1,5 +1,6 @@
 'use client';
 
+import { Check, TriangleAlert } from 'lucide-react';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
@@ -14,6 +15,7 @@ import { getFesCurrentTime, getFesTodayDate, getFesPrayerTimes } from '@/lib/pra
 import { useAppShell } from '@/components/providers/app-shell-provider';
 import { CounterSheet } from '@/components/member/counter-sheet';
 import { useBadgeCounts } from '@/lib/badges/use-badges';
+import { Celebrate, type Celebration } from '@/components/member/celebrate';
 import { MapCard } from '@/components/map/map-card';
 
 interface CardView {
@@ -89,6 +91,8 @@ export default function MemberProgramPage() {
   const [activeCard, setActiveCard] = useState<CardView | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [celebrate, setCelebrate] = useState<Celebration | null>(null);
+  const closeCelebrate = useCallback(() => setCelebrate(null), []);
 
   const prayerTimes = useMemo(() => getFesPrayerTimes(selectedDate), [selectedDate]);
 
@@ -241,6 +245,13 @@ export default function MemberProgramPage() {
         }),
         new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 6000)),
       ]);
+      // Moment de réussite : carte terminée, ou toute la journée.
+      const gain = Math.min(qty, activeCard.remaining);
+      const dayLeft = totals.target - totals.done;
+      if (activeCard.remaining > 0 && gain >= activeCard.remaining) {
+        if (dayLeft > 0 && dayLeft - gain <= 0) setCelebrate({ kind: 'day' });
+        else setCelebrate({ kind: 'card', title: isAr ? activeCard.zikr.nameAr : activeCard.zikr.nameFr });
+      }
       setActiveCard(null);
     } catch (e) {
       const timedOut = e instanceof Error && e.message === 'timeout';
@@ -293,7 +304,7 @@ export default function MemberProgramPage() {
                 : late
                 ? { cls: 'bg-[var(--status-late)] text-white', label: isAr ? 'متأخر' : 'En retard' }
                 : started
-                ? { cls: 'bg-[var(--status-offline-soft)] text-[var(--status-offline)]', label: isAr ? 'جارٍ' : 'En cours' }
+                ? { cls: 'bg-[var(--accent-gold-soft)] text-[var(--accent-gold-text)]', label: isAr ? 'جارٍ' : 'En cours' }
                 : { cls: 'bg-[var(--bg-surface)] text-[var(--text-secondary)]', label: isAr ? 'لم يبدأ' : 'Pas commencé' };
               return (
                 <button
@@ -302,7 +313,7 @@ export default function MemberProgramPage() {
                   data-tour={card.key === tourKey ? 'zikr-card' : undefined}
                   onClick={() => setActiveCard(card)}
                   className={`w-full text-start rounded-2xl border-[1.5px] bg-[var(--bg-elevated)] p-4 space-y-3 transition-colors ${
-                    late ? 'border-[var(--status-late)] border-2' : started && !completed ? 'border-[var(--accent-gold)]' : 'border-[var(--border-subtle)]'
+                    late ? 'border-[var(--status-late)] border-2' : 'border-[var(--border-subtle)]'
                   }`}
                 >
                   <div className="flex items-start justify-between gap-3">
@@ -392,6 +403,11 @@ export default function MemberProgramPage() {
             {isAr ? '٪' : ' %'}
           </div>
           <div>
+            {totals.target > 0 && heroPct >= 60 && totals.done < totals.target && (
+              <div className="text-sm font-semibold text-[var(--hero-accent)] mb-0.5">
+                {isAr ? `بقي ${nf(totals.target - totals.done)} لإتمام يومك` : `Plus que ${nf(totals.target - totals.done)} pour finir la journée`}
+              </div>
+            )}
             <div className="text-sm tabular-nums mb-1.5">
               {totals.count > 0
                 ? isAr
@@ -432,7 +448,7 @@ export default function MemberProgramPage() {
           onClick={() => { const d = lateDaysBefore[0] ?? fesToday; setPickedDate(d); }}
           className="w-full min-h-14 rounded-2xl bg-[var(--status-late-soft)] border-[1.5px] border-[var(--status-late)] px-4 py-2.5 flex items-center gap-3 text-start"
         >
-          <span aria-hidden="true" className="text-xl">⚠</span>
+          <TriangleAlert size={24} className="text-[var(--status-late)] shrink-0" aria-hidden="true" />
           <span className="flex-1 text-[15px] leading-snug">
             <span className="block font-bold text-[var(--status-late)]">{isAr ? 'لديك تأخير' : 'Vous avez du retard'}</span>
             <span className="block text-sm">
@@ -524,7 +540,7 @@ export default function MemberProgramPage() {
               {done.length > 0 && (
                 <details className="group rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
                   <summary className="list-none cursor-pointer min-h-12 px-4 flex items-center gap-2 text-sm font-semibold text-[var(--status-ok)] [&::-webkit-details-marker]:hidden">
-                    <span aria-hidden="true">✓</span>
+                    <Check size={18} aria-hidden="true" />
                     <span className="flex-1">{isAr ? `${done.length} مكتمل` : `${done.length} terminé${done.length > 1 ? 's' : ''}${pending.length === 0 ? ' · tout est fait' : ''}`}</span>
                     <span aria-hidden="true" className="text-[var(--text-secondary)] transition-transform group-open:rotate-90">›</span>
                   </summary>
@@ -619,6 +635,7 @@ export default function MemberProgramPage() {
           onSave={handleSave}
         />
       )}
+      <Celebrate c={celebrate} isAr={isAr} onClose={closeCelebrate} />
     </div>
   );
 }

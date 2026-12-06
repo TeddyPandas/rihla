@@ -1,5 +1,7 @@
 'use client';
 
+import { Lock } from 'lucide-react';
+import { confirmSheet } from '@/components/ui/sheet-dialog';
 import { NameSearch, nameMatch } from '@/components/admin/name-search';
 import React, { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
@@ -91,7 +93,7 @@ export default function AdminInformationsPage() {
   }
 
   async function remove(r: InfoRow) {
-    if (!window.confirm(isAr ? `حذف «${r.title_fr}» ؟` : `Supprimer « ${r.title_fr} » ?`)) return;
+    if (!await confirmSheet(isAr ? `حذف «${r.title_fr}» ؟` : `Supprimer « ${r.title_fr} » ?`)) return;
     const { error } = await createClient().from('ziyara_info').delete().eq('id', r.id);
     setMsg(error ? { ok: false, text: error.message } : { ok: true, text: isAr ? 'تم الحذف.' : 'Bloc supprimé.' });
     await load();
@@ -194,7 +196,7 @@ export default function AdminInformationsPage() {
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <button type="button" onClick={() => setPreview(preview === r.id ? null : r.id)} className="text-start min-w-0 font-semibold">
                     {r.title_fr} <span className="text-xs text-[var(--text-secondary)]">{preview === r.id ? '▲' : '▼'}</span>
-                    {r.recipient_member_ids && <span className="ms-2 text-xs font-semibold text-[var(--accent-gold-text)]">🔒 {r.recipient_member_ids.length} {isAr ? 'أشخاص' : r.recipient_member_ids.length > 1 ? 'personnes' : 'personne'}</span>}
+                    {r.recipient_member_ids && <span className="ms-2 text-xs font-semibold text-[var(--accent-gold-text)] inline-flex items-center gap-1"><Lock size={12} aria-hidden="true" />{r.recipient_member_ids.length} {isAr ? 'أشخاص' : r.recipient_member_ids.length > 1 ? 'personnes' : 'personne'}</span>}
                   </button>
                   <div className="flex gap-2">
                     <button type="button" disabled={i === 0} onClick={() => move(r, -1)} aria-label={isAr ? 'أعلى' : 'Monter'} className="h-10 w-10 rounded-xl border-[1.5px] border-[var(--border-subtle)] disabled:opacity-40">↑</button>

@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmSheet } from '@/components/ui/sheet-dialog';
 import { NameSearch, nameMatch } from '@/components/admin/name-search';
 import { fetchAll } from '@/lib/supabase/fetch-all';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -56,7 +57,7 @@ export default function RemindersPage() {
   async function send(e: React.FormEvent) {
     e.preventDefault();
     if (!ziyaraId || sel.size === 0) return;
-    if (!window.confirm(isAr ? `إرسال التذكير إلى ${sel.size} شخصًا؟` : `Envoyer ce rappel à ${sel.size} personne(s) ?`)) return;
+    if (!await confirmSheet(isAr ? `إرسال التذكير إلى ${sel.size} شخصًا؟` : `Envoyer ce rappel à ${sel.size} personne(s) ?`)) return;
     setBusy(true);
     setFb(null);
     const supabase = createClient();

@@ -60,7 +60,7 @@ async function waitFor(id: string, ms = 2500): Promise<HTMLElement | null> {
   while (Date.now() < end) {
     const el = q(id);
     if (el && el.getBoundingClientRect().height > 0) return el;
-    await sleep(100);
+    await sleep(50);
   }
   return null;
 }
@@ -102,6 +102,12 @@ export function AdminTour({ isAr, ready }: { isAr: boolean; ready: boolean }) {
     setIdx(null); setRect(null); elRef.current = null;
   }, []);
 
+  // Précharge toutes les pages du guide dès son ouverture : les étapes suivantes s'affichent plus vite.
+  useEffect(() => {
+    if (idx === null) return;
+    [...new Set(STEPS.map((x) => x.route).filter(Boolean) as string[])].forEach((r) => { try { router.prefetch(r); } catch {} });
+  }, [idx === null, router]); // eslint-disable-line react-hooks/exhaustive-deps
+
   const measure = useCallback(() => {
     const el = elRef.current;
     if (!el) return setRect(null);
@@ -123,7 +129,7 @@ export function AdminTour({ isAr, ready }: { isAr: boolean; ready: boolean }) {
         router.push(step.route);
         const end = Date.now() + 8000;
         while (window.location.pathname !== step.route && Date.now() < end) await sleep(80);
-        await sleep(300);
+        await sleep(120);
       }
       if (cancelled) return;
       if (cancelled) return;
@@ -141,10 +147,10 @@ export function AdminTour({ isAr, ready }: { isAr: boolean; ready: boolean }) {
             const want = tall ? 200 : (window.innerHeight - r0.height) / 2;
             if (Math.abs(r0.top - want) < 24) break;
             window.scrollTo({ top: window.scrollY + r0.top - want, behavior: 'auto' });
-            await sleep(450);
+            await sleep(220);
             if (cancelled) return;
           }
-          await sleep(150);
+          await sleep(80);
           if (cancelled) return;
           elRef.current = el; measure();
         }
@@ -201,9 +207,13 @@ export function AdminTour({ isAr, ready }: { isAr: boolean; ready: boolean }) {
 
       {busy && (
         <div className="absolute inset-x-0 bottom-24 flex justify-center">
-          <button type="button" onClick={finish} className="h-11 px-5 rounded-full bg-[var(--bg-elevated)] text-sm font-semibold shadow-lg">
-            {isAr ? 'تخطٍّ الدليل' : 'Passer le guide'}
-          </button>
+          <div className="flex items-center gap-3 h-12 ps-4 pe-1.5 rounded-full bg-[var(--bg-elevated)] shadow-lg">
+            <span className="h-5 w-5 rounded-full border-2 border-[var(--accent-primary)] border-t-transparent animate-spin" aria-hidden="true" />
+            <span className="text-sm font-semibold">{isAr ? 'جارٍ التحميل…' : 'Chargement…'}</span>
+            <button type="button" onClick={finish} className="h-9 px-3 rounded-full text-sm font-semibold text-[var(--text-secondary)]">
+              {isAr ? 'تخطٍّ' : 'Passer'}
+            </button>
+          </div>
         </div>
       )}
       {!busy && (

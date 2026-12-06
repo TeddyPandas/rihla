@@ -1,5 +1,7 @@
 'use client';
 
+import { Camera, Eye, Mic, Square } from 'lucide-react';
+import { confirmSheet } from '@/components/ui/sheet-dialog';
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { compressImage } from '@/lib/image-compress';
 import { createClient } from '@/lib/supabase/client';
@@ -158,7 +160,7 @@ export function MessagesView({ ziyaraId, isManager, isAr, myMemberId }: { ziyara
 
   async function forward() {
     if (!open || !forwardTo) return;
-    if (!window.confirm(isAr ? 'تحويل هذه المحادثة ؟' : 'Transmettre cette conversation à ce gestionnaire ?')) return;
+    if (!await confirmSheet(isAr ? 'تحويل هذه المحادثة ؟' : 'Transmettre cette conversation à ce gestionnaire ?')) return;
     const { data, error } = await createClient().rpc('message_forward', { p_thread: open, p_new_manager: forwardTo });
     if (error) return setErr(error.message);
     setForwardTo('');
@@ -170,7 +172,7 @@ export function MessagesView({ ziyaraId, isManager, isAr, myMemberId }: { ziyara
   const card = 'rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4';
   const cur = threads.find((t) => t.id === open);
   const hhmm = (iso: string) => new Date(iso).toLocaleString(isAr ? 'ar-u-nu-latn' : 'fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
-  const preview = (t: Thread) => t.last_kind === 'image' ? (isAr ? '📷 صورة' : '📷 Photo') : t.last_kind === 'audio' ? (isAr ? '🎤 رسالة صوتية' : '🎤 Message vocal') : (t.last_body ?? '');
+  const preview = (t: Thread) => t.last_kind === 'image' ? (isAr ? 'صورة' : 'Photo') : t.last_kind === 'audio' ? (isAr ? 'رسالة صوتية' : 'Message vocal') : (t.last_body ?? '');
 
   if (open && cur) {
     const canForward = isManager && managers.filter((m) => m.id !== cur.manager_id).length > 0;
@@ -211,8 +213,8 @@ export function MessagesView({ ziyaraId, isManager, isAr, myMemberId }: { ziyara
         )}
         <div className="flex items-end gap-2">
           <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPhoto} />
-          <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} className="h-12 w-12 shrink-0 rounded-xl border-[1.5px] border-[var(--border-subtle)] text-xl" aria-label="Photo">📷</button>
-          <button type="button" disabled={busy && !rec} onClick={toggleRec} className={`h-12 w-12 shrink-0 rounded-xl border-[1.5px] text-xl ${rec ? 'bg-[var(--status-late)] text-white border-[var(--status-late)]' : 'border-[var(--border-subtle)]'}`} aria-label={rec ? 'Arrêter' : 'Vocal'}>{rec ? '■' : '🎤'}</button>
+          <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} className="h-12 w-12 shrink-0 rounded-xl border-[1.5px] border-[var(--border-subtle)] flex items-center justify-center" aria-label="Photo"><Camera size={22} aria-hidden="true" /></button>
+          <button type="button" disabled={busy && !rec} onClick={toggleRec} className={`h-12 w-12 shrink-0 rounded-xl border-[1.5px] flex items-center justify-center ${rec ? 'bg-[var(--status-late)] text-white border-[var(--status-late)]' : 'border-[var(--border-subtle)]'}`} aria-label={rec ? 'Arrêter' : 'Vocal'}>{rec ? <Square size={18} fill="currentColor" aria-hidden="true" /> : <Mic size={22} aria-hidden="true" />}</button>
           <textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} placeholder={isAr ? 'اكتب رسالة…' : 'Votre message…'} className="flex-1 min-w-0 min-h-12 max-h-32 px-3 py-3 rounded-xl border-[1.5px] border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-base" />
           <button type="button" disabled={busy || !text.trim()} onClick={() => send('text', text, null, null)} className="h-12 px-4 shrink-0 rounded-xl bg-[var(--accent-primary)] text-[var(--text-on-accent)] font-semibold disabled:opacity-40">{isAr ? 'إرسال' : 'Envoyer'}</button>
         </div>
@@ -263,7 +265,7 @@ export function MessagesView({ ziyaraId, isManager, isAr, myMemberId }: { ziyara
             .map((t) => (
           <button key={t.id} type="button" onClick={() => setOpen(t.id)} className={`${card} w-full text-start flex items-center gap-3`}>
             <div className="min-w-0 flex-1">
-              <div className="font-bold truncate">{isManager ? t.member_name : t.manager_name}{isManager && !t.mine ? <span className="ms-2 text-xs font-semibold text-[var(--accent-gold-text)]">👁 {t.manager_name}</span> : null}</div>
+              <div className="font-bold truncate">{isManager ? t.member_name : t.manager_name}{isManager && !t.mine ? <span className="ms-2 text-xs font-semibold text-[var(--accent-gold-text)] inline-flex items-center gap-1"><Eye size={13} aria-hidden="true" />{t.manager_name}</span> : null}</div>
               <div className="text-sm text-[var(--text-secondary)] truncate">{preview(t)}</div>
             </div>
             {t.unread > 0 && <span className="min-w-6 h-6 px-1.5 rounded-full bg-[var(--status-late)] text-white text-xs font-bold flex items-center justify-center tabular-nums">{t.unread}</span>}

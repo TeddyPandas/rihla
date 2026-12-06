@@ -1,5 +1,6 @@
 'use client';
 
+import { X } from 'lucide-react';
 import React, { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { offlineDb, type LocalZikrDef } from '@/lib/offline/db';
@@ -197,7 +198,7 @@ export default function MemberCommonPotPage() {
                 onClick={() => setSelectedZikr(null)}
                 className="h-10 w-10 rounded-xl bg-[var(--bg-surface)] font-bold"
               >
-                ✕
+                <X size={18} aria-hidden="true" />
               </button>
             </div>
 

@@ -1,3 +1,4 @@
+import { Building2, Flower2, Landmark, MapPin, type LucideIcon } from 'lucide-react';
 import { createClient } from '@/lib/supabase/client';
 
 export interface Place {
@@ -24,11 +25,11 @@ export async function loadPlaces(zid: string): Promise<Place[]> {
   return cachedPlaces(zid);
 }
 
-export const KIND_LABEL: Record<Place['kind'], { fr: string; ar: string; icon: string }> = {
-  mosque: { fr: 'Mosquée', ar: 'مسجد', icon: '🕌' },
-  zawiya: { fr: 'Zawiya', ar: 'زاوية', icon: '🕋' },
-  cemetery: { fr: 'Cimetière', ar: 'مقبرة', icon: '🪦' },
-  other: { fr: 'Lieu', ar: 'مكان', icon: '📍' },
+export const KIND_LABEL: Record<Place['kind'], { fr: string; ar: string; Icon: LucideIcon }> = {
+  mosque: { fr: 'Mosquée', ar: 'مسجد', Icon: Landmark },
+  zawiya: { fr: 'Zawiya', ar: 'زاوية', Icon: Building2 },
+  cemetery: { fr: 'Cimetière', ar: 'مقبرة', Icon: Flower2 },
+  other: { fr: 'Lieu', ar: 'مكان', Icon: MapPin },
 };
 
 export const directionsUrl = (p: Pick<Place, 'lat' | 'lng'>) => `https://www.google.com/maps/dir/?api=1&destination=${p.lat},${p.lng}`;

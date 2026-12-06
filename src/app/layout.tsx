@@ -1,4 +1,5 @@
 import type { Metadata, Viewport } from 'next';
+import { SheetDialogHost } from '@/components/ui/sheet-dialog';
 import { Amiri, IBM_Plex_Sans_Arabic } from 'next/font/google';
 import './globals.css';
 import { AppShellProvider } from '@/components/providers/app-shell-provider';
@@ -55,7 +56,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body className="min-h-dvh antialiased selection:bg-[var(--accent-primary-soft)]">
-        <AppShellProvider>{children}</AppShellProvider>
+        <AppShellProvider>{children}<SheetDialogHost /></AppShellProvider>
       </body>
     </html>
   );

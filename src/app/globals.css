@@ -190,3 +190,10 @@ a:focus-visible, button:focus-visible, [role="button"]:focus-visible { outline: 
 
 html { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
 img, svg { max-width: 100%; }
+
+/* Moments de réussite */
+@keyframes pop-in { 0% { transform: scale(.5); opacity: 0 } 60% { transform: scale(1.12); opacity: 1 } 100% { transform: scale(1) } }
+.anim-pop { animation: pop-in .45s cubic-bezier(.2,.8,.3,1.2) both; }
+@keyframes toast-up { from { transform: translateY(16px); opacity: 0 } to { transform: none; opacity: 1 } }
+.anim-toast { animation: toast-up .25s ease-out both; }
+@media (prefers-reduced-motion: reduce) { .anim-pop, .anim-toast { animation: none; } }

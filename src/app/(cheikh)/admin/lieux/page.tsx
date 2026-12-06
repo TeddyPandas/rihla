@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmSheet } from '@/components/ui/sheet-dialog';
 import React, { useCallback, useEffect, useState } from 'react';
 import dynamic from 'next/dynamic';
 import { createClient } from '@/lib/supabase/client';
@@ -57,7 +58,7 @@ export default function AdminLieuxPage() {
   }
 
   async function remove(p: Place) {
-    if (!zid || !window.confirm(isAr ? `حذف «${p.name_fr}» ؟` : `Supprimer « ${p.name_fr} » ?`)) return;
+    if (!zid || !await confirmSheet(isAr ? `حذف «${p.name_fr}» ؟` : `Supprimer « ${p.name_fr} » ?`)) return;
     const { error } = await createClient().from('ziyara_places').delete().eq('id', p.id);
     if (error) return setMsg({ ok: false, text: error.message });
     await load(zid);
@@ -83,7 +84,7 @@ export default function AdminLieuxPage() {
         <div className="grid grid-cols-2 gap-2">
           <input className={input} placeholder={isAr ? 'المدينة' : 'Ville (Fès, Casablanca…)'} value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} />
           <select className={input} value={f.kind} onChange={(e) => setF({ ...f, kind: e.target.value as Place['kind'] })}>
-            {(Object.keys(KIND_LABEL) as Place['kind'][]).map((k) => <option key={k} value={k}>{KIND_LABEL[k].icon} {isAr ? KIND_LABEL[k].ar : KIND_LABEL[k].fr}</option>)}
+            {(Object.keys(KIND_LABEL) as Place['kind'][]).map((k) => <option key={k} value={k}>{isAr ? KIND_LABEL[k].ar : KIND_LABEL[k].fr}</option>)}
           </select>
         </div>
         <input className={input} placeholder={isAr ? 'الصق رابط Google Maps الطويل (يملأ الإحداثيات)' : 'Collez un lien Google Maps long (remplit les coordonnées)'} value={f.link} onChange={(e) => onLink(e.target.value)} />
@@ -102,7 +103,7 @@ export default function AdminLieuxPage() {
         {places.map((p) => (
           <div key={p.id} className={`${card} !space-y-0 flex items-center gap-3`}>
             <div className="min-w-0 flex-1">
-              <div className="font-semibold truncate">{KIND_LABEL[p.kind].icon} {p.name_fr}</div>
+              <div className="font-semibold truncate flex items-center gap-1.5">{React.createElement(KIND_LABEL[p.kind].Icon, { size: 16, className: 'text-[var(--accent-primary)] shrink-0', 'aria-hidden': true })}{p.name_fr}</div>
               <div className="text-sm text-[var(--text-secondary)] truncate">{p.city ?? '—'} · {p.lat.toFixed(5)}, {p.lng.toFixed(5)}</div>
             </div>
             <button type="button" onClick={() => { setF({ id: p.id, name_fr: p.name_fr, name_ar: p.name_ar ?? '', city: p.city ?? '', kind: p.kind, link: '', lat: String(p.lat), lng: String(p.lng), note: p.note ?? '' }); window.scrollTo({ top: 300, behavior: 'smooth' }); }} className="h-11 px-3 rounded-xl border-[1.5px] border-[var(--border-subtle)] text-sm font-semibold">{isAr ? 'تعديل' : 'Modifier'}</button>

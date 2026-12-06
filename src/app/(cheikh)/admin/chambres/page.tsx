@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmSheet, promptSheet } from '@/components/ui/sheet-dialog';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { getManagedZiyara } from '@/lib/ziyara/current';
@@ -109,7 +110,7 @@ export default function AdminRoomsPage() {
   }
   async function renameHotel() {
     if (!ziyaraId || !hotel) return;
-    const nh = window.prompt(isAr ? 'الاسم الجديد للفندق' : 'Nouveau nom de l’hôtel', hotel)?.trim();
+    const nh = (await promptSheet(isAr ? 'الاسم الجديد للفندق' : 'Nouveau nom de l’hôtel', hotel))?.trim();
     if (!nh || nh === hotel) return;
     const supabase = createClient();
     const a = await supabase.from('rooms').update({ hotel: nh }).eq('ziyara_id', ziyaraId).eq('hotel', hotel);
@@ -119,14 +120,14 @@ export default function AdminRoomsPage() {
     await load();
   }
   async function removeRoom(r: Room) {
-    if (!window.confirm(isAr ? `حذف الغرفة ${r.room_label} ؟` : `Supprimer la chambre ${r.room_label} ? Ses occupants redeviennent non affectés.`)) return;
+    if (!await confirmSheet(isAr ? `حذف الغرفة ${r.room_label} ؟` : `Supprimer la chambre ${r.room_label} ? Ses occupants redeviennent non affectés.`)) return;
     const { error } = await createClient().from('rooms').delete().eq('id', r.id);
     if (error) return fail(error.message);
     await load();
   }
   async function removeHotel() {
     if (!ziyaraId || !hotel) return;
-    if (!window.confirm(isAr ? `حذف كل غرف «${hotel}» ؟` : `Supprimer toutes les chambres de « ${hotel} » ?`)) return;
+    if (!await confirmSheet(isAr ? `حذف كل غرف «${hotel}» ؟` : `Supprimer toutes les chambres de « ${hotel} » ?`)) return;
     const { error } = await createClient().from('rooms').delete().eq('ziyara_id', ziyaraId).eq('hotel', hotel);
     if (error) return fail(error.message);
     setHotel('');

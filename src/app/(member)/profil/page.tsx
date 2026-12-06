@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmSheet } from '@/components/ui/sheet-dialog';
 import React, { useState } from 'react';
 import Link from 'next/link';
 import { useRouter } from 'next/navigation';
@@ -38,7 +39,7 @@ export default function ProfilPage() {
 
   async function logout() {
     if (outboxCount > 0) {
-      const ok = window.confirm(
+      const ok = await confirmSheet(
         isAr
           ? 'لديك تلاوات لم تُرسل بعد. تسجيل الخروج سيحذفها من هذا الجهاز. هل تريد المتابعة؟'
           : 'Des récitations n’ont pas encore été envoyées. Se déconnecter les effacera de cet appareil. Continuer ?'

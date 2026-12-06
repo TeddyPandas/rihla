@@ -1,5 +1,6 @@
 'use client';
 
+import { promptSheet, alertSheet } from '@/components/ui/sheet-dialog';
 import React, { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { offlineDb } from '@/lib/offline/db';
@@ -132,9 +133,9 @@ export default function VoyagePage() {
 
   async function resetData() {
     if (!orig) return;
-    const word = window.prompt(isAr ? `للتأكيد، اكتب اسم الرحلة كما هو:\n${orig.title_fr}` : `Action irréversible. Pour confirmer, tapez exactement le nom du voyage :\n${orig.title_fr}`);
+    const word = await promptSheet(isAr ? `للتأكيد، اكتب اسم الرحلة كما هو:\n${orig.title_fr}` : `Action irréversible. Pour confirmer, tapez exactement le nom du voyage :\n${orig.title_fr}`);
     if (!word || word.trim() !== orig.title_fr.trim()) {
-      if (word) window.alert(isAr ? 'الاسم غير مطابق، لم يُحذف شيء.' : 'Le nom ne correspond pas : rien n’a été effacé.');
+      if (word) await alertSheet(isAr ? 'الاسم غير مطابق، لم يُحذف شيء.' : 'Le nom ne correspond pas : rien n’a été effacé.');
       return;
     }
     setBusy(true);

@@ -1,5 +1,6 @@
 'use client';
 
+import { confirmSheet } from '@/components/ui/sheet-dialog';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { offlineDb } from '@/lib/offline/db';
@@ -7,6 +8,7 @@ import { flushOutboxAndPull, setQuranDoneOfflineFirst } from '@/lib/offline/sync
 import { createClient } from '@/lib/supabase/client';
 import { getFesTodayDate } from '@/lib/prayer/fes-schedule';
 import { currentCycle, cycleCount, cycleRange } from '@/lib/quran/cycle';
+import { Celebrate, type Celebration } from '@/components/member/celebrate';
 import { useAppShell } from '@/components/providers/app-shell-provider';
 
 interface JuzState { juz: number; status: 'free' | 'mine' | 'taken'; done: boolean }
@@ -32,6 +34,15 @@ export default function MemberQuranPage() {
 
   const [grid, setGrid] = useState<JuzState[] | null>(null);
   const [progress, setProgress] = useState<Progress[]>([]);
+  const [celebrate, setCelebrate] = useState<Celebration | null>(null);
+  // Khatma du groupe terminée : on le fête une fois par période et par appareil.
+  useEffect(() => {
+    const p = progress.find((x) => x.cycle === cycle);
+    if (!p || p.done < 30 || !profile?.ziyaraId) return;
+    const k = `ziyara_khatma_${profile.ziyaraId}_${cycle}`;
+    try { if (localStorage.getItem(k)) return; localStorage.setItem(k, '1'); } catch { return; }
+    setCelebrate({ kind: 'khatma', cycle });
+  }, [progress, cycle, profile?.ziyaraId]);
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [busy, setBusy] = useState(false);
 
@@ -68,7 +79,7 @@ export default function MemberQuranPage() {
 
   async function take(juz: number) {
     if (!profile?.ziyaraId) return;
-    const ok = window.confirm(isAr ? `هل تأخذ الجزء ${nf(juz)} ؟` : `Prendre le juz ${juz} ?`);
+    const ok = await confirmSheet(isAr ? `هل تأخذ الجزء ${nf(juz)} ؟` : `Prendre le juz ${juz} ?`);
     if (!ok) return;
     setBusy(true); setMsg(null);
     const { error } = await createClient().rpc('quran_take', { p_ziyara_id: profile.ziyaraId, p_cycle: cycle, p_juz: juz });
@@ -83,7 +94,7 @@ export default function MemberQuranPage() {
 
   async function release(juz: number) {
     if (!profile?.ziyaraId) return;
-    if (!window.confirm(isAr ? 'إرجاع هذا الجزء ؟' : 'Rendre ce juz au groupe ?')) return;
+    if (!await confirmSheet(isAr ? 'إرجاع هذا الجزء ؟' : 'Rendre ce juz au groupe ?')) return;
     setBusy(true);
     const { error } = await createClient().rpc('quran_release', { p_ziyara_id: profile.ziyaraId, p_cycle: cycle, p_juz: juz });
     if (error) setMsg({ ok: false, text: error.message });
@@ -193,6 +204,7 @@ export default function MemberQuranPage() {
           )}
         </section>
       )}
+      <Celebrate c={celebrate} isAr={isAr} onClose={() => setCelebrate(null)} />
     </div>
   );
 }
