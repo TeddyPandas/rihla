@@ -75,7 +75,14 @@ export async function POST(request: Request) {
             };
       items.push({ memberId, payload });
     }
-    const sent = await sendToMembers(admin, items);
+    let sent = 0;
+    try {
+      sent = await sendToMembers(admin, items);
+    } catch (e) {
+      // Échec technique de l'envoi : les notifications redeviennent « à envoyer » pour le prochain passage.
+      await admin.from('user_notifications').update({ push_sent_at: null }).in('id', claimed.map((n) => n.id as string));
+      throw e;
+    }
     return NextResponse.json({ sent, notifications: claimed.length });
   } catch (err) {
     return NextResponse.json({ error: err instanceof Error ? err.message : 'Erreur' }, { status: 500 });

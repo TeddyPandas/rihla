@@ -1,4 +1,7 @@
-import webpush from 'web-push';
+import * as webpushModule from 'web-push';
+
+// « web-push » est un module CommonJS : selon l'empaquetage, ses fonctions sont sur l'export par défaut ou à la racine.
+const webpush = ((webpushModule as unknown as { default?: typeof webpushModule }).default ?? webpushModule) as typeof webpushModule;
 import type { createAdminSupabaseClient } from '@/lib/supabase/admin';
 
 type Admin = ReturnType<typeof createAdminSupabaseClient>;
