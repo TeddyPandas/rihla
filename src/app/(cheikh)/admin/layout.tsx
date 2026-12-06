@@ -16,7 +16,8 @@ export default function CheikhAdminLayout({ children }: { children: React.ReactN
   const { lang, setLang, theme, toggleTheme, palette, setPalette } = useAppShell();
   const isAr = lang === 'ar';
   const [zid, setZid] = useState<string | null>(null);
-  useEffect(() => { (async () => { const z = await getManagedZiyara(createClient()); if (z) setZid(z.id); })(); }, [pathname]);
+  const [zinfo, setZinfo] = useState<{ title: string; active: boolean } | null>(null);
+  useEffect(() => { (async () => { const z = await getManagedZiyara<{ id: string; title_fr: string; is_active: boolean }>(createClient(), 'id, title_fr, is_active'); if (z) { setZid(z.id); setZinfo({ title: z.title_fr, active: z.is_active }); } })(); }, [pathname]);
   const unreadMsgs = useUnreadMessages(zid);
 
   // Rubriques : 4 entrées principales, chacune avec ses pages.
@@ -79,6 +80,12 @@ export default function CheikhAdminLayout({ children }: { children: React.ReactN
               <h1 className="text-lg font-semibold leading-tight truncate">
                 {isAr ? 'زاد المسافر' : 'Zaadul Moussafir'}
               </h1>
+              {zinfo && (
+                <Link href="/admin/voyage" className="text-xs text-[var(--hero-text)]/80 truncate block">
+                  {isAr ? 'الرحلة: ' : 'Voyage géré : '}<span className="font-semibold">{zinfo.title}</span>
+                  {!zinfo.active && <span className="ms-1.5 px-1.5 rounded bg-[var(--status-late)] text-white font-semibold">{isAr ? 'غير نشطة' : 'non actif'}</span>}
+                </Link>
+              )}
             </div>
           </div>
 

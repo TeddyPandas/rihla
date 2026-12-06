@@ -10,7 +10,7 @@ import { useAppShell } from '@/components/providers/app-shell-provider';
 import { InfoBody } from '@/components/info/info-body';
 
 interface InfoRow {
-  id: string; ziyara_id: string; category: 'programme' | 'infos'; title_fr: string; title_ar: string | null;
+  id: string; ziyara_id: string; category: 'programme' | 'infos' | 'invocations'; title_fr: string; title_ar: string | null;
   body_fr: string; body_ar: string | null; day_date: string | null; sort_order: number; recipient_member_ids: string[] | null;
 }
 interface MemberOpt { id: string; full_name: string | null; phone_e164: string }
@@ -25,7 +25,7 @@ export default function AdminInformationsPage() {
   const isAr = lang === 'ar';
   const [ziyaraId, setZiyaraId] = useState<string | null>(null);
   const [rows, setRows] = useState<InfoRow[]>([]);
-  const [tab, setTab] = useState<'programme' | 'infos'>('programme');
+  const [tab, setTab] = useState<'programme' | 'infos' | 'invocations'>('programme');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
 
@@ -110,15 +110,16 @@ export default function AdminInformationsPage() {
     await load();
   }
 
-  const tabBtn = (active: boolean) => `flex-1 h-12 rounded-xl text-sm font-semibold border-[1.5px] ${active ? 'bg-[var(--accent-primary)] text-[var(--text-on-accent)] border-[var(--accent-primary)]' : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)]'}`;
+  const tabBtn = (active: boolean) => `flex-1 min-w-0 h-12 px-1 leading-tight rounded-xl text-sm font-semibold border-[1.5px] ${active ? 'bg-[var(--accent-primary)] text-[var(--text-on-accent)] border-[var(--accent-primary)]' : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)]'}`;
 
   return (
     <div className="space-y-6">
       {msg && <div role="status" className={`p-3.5 rounded-xl text-sm font-semibold ${msg.ok ? 'bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]' : 'bg-[var(--status-late-soft)] text-[var(--status-late)]'}`}>{msg.text}</div>}
 
       <div className="flex gap-2">
-        <button type="button" onClick={() => { setTab('programme'); closeForm(); }} className={tabBtn(tab === 'programme')}>{isAr ? 'برنامج الرحلة' : 'Programme du voyage'}</button>
+        <button type="button" onClick={() => { setTab('programme'); closeForm(); }} className={tabBtn(tab === 'programme')}>{isAr ? 'البرنامج' : 'Programme'}</button>
         <button type="button" onClick={() => { setTab('infos'); closeForm(); }} className={tabBtn(tab === 'infos')}>{isAr ? 'معلومات عملية' : 'Infos pratiques'}</button>
+        <button type="button" onClick={() => { setTab('invocations'); closeForm(); }} className={tabBtn(tab === 'invocations')}>{isAr ? 'أدعية' : 'Invocations'}</button>
       </div>
 
       {formOpen && (
@@ -184,7 +185,7 @@ export default function AdminInformationsPage() {
 
       <section data-tour="adm-infos" className={sec}>
         <div className="flex items-center justify-between gap-3 mb-3">
-          <h2 className="text-xl font-bold text-[var(--accent-primary)]">{tab === 'programme' ? (isAr ? 'أيام الرحلة' : 'Jours du programme') : (isAr ? 'المعلومات العملية' : 'Informations pratiques')}</h2>
+          <h2 className="text-xl font-bold text-[var(--accent-primary)]">{tab === 'programme' ? (isAr ? 'أيام الرحلة' : 'Jours du programme') : tab === 'invocations' ? (isAr ? 'الأدعية والآداب' : 'Invocations et bonnes manières') : (isAr ? 'المعلومات العملية' : 'Informations pratiques')}</h2>
           {!formOpen && <button type="button" onClick={openNew} className="h-11 px-4 rounded-xl bg-[var(--accent-primary)] text-[var(--text-on-accent)] text-sm font-semibold">{isAr ? '+ إضافة' : '+ Ajouter'}</button>}
         </div>
         {list.length === 0 ? (

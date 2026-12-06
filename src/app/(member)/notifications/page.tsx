@@ -1,5 +1,7 @@
 'use client';
 
+import { ChevronRight } from 'lucide-react';
+import Link from 'next/link';
 import React, { useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { offlineDb } from '@/lib/offline/db';
@@ -186,24 +188,26 @@ export default function MemberNotificationsAndRemindersPage() {
           </div>
         ) : (
           <div className="space-y-2">
-            {notifications.map((n) => (
-              <article
-                key={n.id}
-                className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4"
-              >
-                <div className="flex items-start justify-between gap-2">
-                  <h3 className="font-bold text-sm text-[var(--accent-primary)]">
-                    {isAr ? n.title_ar : n.title_fr}
-                  </h3>
-                  <span className="text-[11px] text-[var(--text-secondary)] tabular-nums shrink-0">
-                    {new Date(n.created_at).toLocaleDateString()}
-                  </span>
-                </div>
-                <p className="text-xs text-[var(--text-primary)] mt-1">
-                  {isAr ? n.body_ar : n.body_fr}
-                </p>
-              </article>
-            ))}
+            {notifications.map((n) => {
+              // Toucher une notification ouvre la page concernée (un simple rappel se lit sur place).
+              const href = ({ message: '/messages', quran: '/coran', pot_opened: '/pot', goal_assigned: '/', redistribution_received: '/', carried_over: '/', entry_corrected: '/historique' } as Record<string, string>)[n.type];
+              const inner = (
+                <>
+                  <div className="flex items-start justify-between gap-2">
+                    <h3 className="font-bold text-sm text-[var(--accent-primary)]">{isAr ? n.title_ar : n.title_fr}</h3>
+                    <span className="text-[11px] text-[var(--text-secondary)] tabular-nums shrink-0">{new Date(n.created_at).toLocaleDateString()}</span>
+                  </div>
+                  <div className="flex items-end gap-2 mt-1">
+                    <p className="text-xs text-[var(--text-primary)] flex-1">{isAr ? n.body_ar : n.body_fr}</p>
+                    {href && <ChevronRight size={18} className="shrink-0 text-[var(--text-secondary)] rtl:rotate-180" aria-hidden="true" />}
+                  </div>
+                </>
+              );
+              const cls = 'block rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4';
+              return href
+                ? <Link key={n.id} href={href} className={`${cls} active:bg-[var(--bg-surface)]`}>{inner}</Link>
+                : <article key={n.id} className={cls}>{inner}</article>;
+            })}
           </div>
         )}
       </section>
