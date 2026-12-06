@@ -17,6 +17,7 @@ import type { TimeSlot } from '@/lib/offline/db';
 import { listDays, previewDistribution } from '@/lib/distribution';
 import { SlotPlanEditor, type SlotPlan } from '@/components/admin/slot-plan-editor';
 import { kickPushDispatch } from '@/lib/push/kick';
+import { fetchAll } from '@/lib/supabase/fetch-all';
 
 interface ZikrDefRow {
   id: string; ziyara_id: string; name_fr: string; name_ar: string; arabic_text: string | null;
@@ -107,7 +108,8 @@ export default function CheikhZikrConfigPage() {
       supabase.from('zikr_definitions').select('*').eq('ziyara_id', zData.id).order('sort_order'),
       supabase.from('group_members').select('id, full_name, phone_e164').eq('ziyara_id', zData.id).order('created_at'),
       supabase.from('goal_assignments').select('*').eq('ziyara_id', zData.id).order('created_at', { ascending: false }),
-      supabase.from('goal_assignment_lines').select('assignment_id').eq('ziyara_id', zData.id),
+      // Lecture par pages : une attribution peut compter des centaines de lignes (personnes × jours).
+      fetchAll((a, b) => supabase.from('goal_assignment_lines').select('id, assignment_id').eq('ziyara_id', zData.id).order('id').range(a, b)),
       supabase.rpc('zikr_surplus', { p_ziyara_id: zData.id }),
     ]);
     if (defsRes.data) setZikrs(defsRes.data as ZikrDefRow[]);
