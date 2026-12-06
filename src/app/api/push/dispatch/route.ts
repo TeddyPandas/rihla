@@ -45,12 +45,19 @@ export async function POST(request: Request) {
       .not('recipient_member_id', 'is', null)
       .gt('created_at', since);
     if (ziyaraId) claim = claim.eq('ziyara_id', ziyaraId);
-    const { data: claimed, error } = await claim.select('id, type, recipient_member_id, title_fr, title_ar, body_fr, body_ar');
+    const { data: claimed, error } = await claim.select('id, ziyara_id, type, recipient_member_id, title_fr, title_ar, body_fr, body_ar');
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
     if (!claimed || claimed.length === 0) return NextResponse.json({ sent: 0, notifications: 0 });
 
+    // Seules les notifications du voyage que voient les membres font sonner le téléphone :
+    // un voyage en préparation (pas encore actif) ne doit pas déranger les membres.
+    const { data: activeRows } = await admin.from('ziyaras').select('id').eq('is_active', true);
+    const activeIds = new Set((activeRows ?? []).map((z) => z.id as string));
+    const toSend = claimed.filter((n) => activeIds.has(n.ziyara_id as string));
+    if (toSend.length === 0) return NextResponse.json({ sent: 0, notifications: claimed.length, skipped: claimed.length });
+
     const byMember = new Map<string, typeof claimed>();
-    for (const n of claimed) {
+    for (const n of toSend) {
       const k = n.recipient_member_id as string;
       byMember.set(k, [...(byMember.get(k) ?? []), n]);
     }
@@ -80,7 +87,7 @@ export async function POST(request: Request) {
       sent = await sendToMembers(admin, items);
     } catch (e) {
       // Échec technique de l'envoi : les notifications redeviennent « à envoyer » pour le prochain passage.
-      await admin.from('user_notifications').update({ push_sent_at: null }).in('id', claimed.map((n) => n.id as string));
+      await admin.from('user_notifications').update({ push_sent_at: null }).in('id', toSend.map((n) => n.id as string));
       throw e;
     }
     return NextResponse.json({ sent, notifications: claimed.length });

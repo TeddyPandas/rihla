@@ -38,6 +38,8 @@ export default function VoyagePage() {
   const [busy, setBusy] = useState(false);
   const [allZ, setAllZ] = useState<Ziyara[]>([]);
   const [canActivate, setCanActivate] = useState<Set<string>>(new Set());
+  // Voyage actif, même si l'on n'y est pas gestionnaire (sert à mémoriser le choix « Gérer »).
+  const [activeZid, setActiveZid] = useState<string | null>(null);
   const [nz, setNz] = useState({ title_fr: '', title_ar: '', city: 'Fès', start_date: '', end_date: '', copyFrom: '', copyMembers: false });
   const [fb, setFb] = useState<{ type: 'ok' | 'err'; msg: string } | null>(null);
 
@@ -61,6 +63,7 @@ export default function VoyagePage() {
     // Rendre actif : réservé au gestionnaire principal (ou à tout gestionnaire si le voyage n'a pas de principal).
     setCanActivate(new Set([...cheikhOf].filter((id) => principalOf.has(id) || !withPrincipal.has(id))));
     setAllZ(((all ?? []) as Ziyara[]).filter((z) => cheikhOf.has(z.id)));
+    setActiveZid(((all ?? []) as Ziyara[]).find((z) => z.is_active)?.id ?? null);
   }, []);
 
   useEffect(() => {
@@ -131,7 +134,7 @@ export default function VoyagePage() {
     }
   }
 
-  const activeId = () => allZ.find((z) => z.is_active)?.id ?? null;
+  const activeId = () => activeZid;
 
   function manage(id: string) {
     setSelectedZiyaraId(id, activeId());
