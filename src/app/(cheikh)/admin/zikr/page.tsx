@@ -1,6 +1,6 @@
 'use client';
 
-import { confirmSheet } from '@/components/ui/sheet-dialog';
+import { confirmSheet, promptSheet } from '@/components/ui/sheet-dialog';
 import { NameSearch, nameMatch } from '@/components/admin/name-search';
 import React, { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
@@ -148,6 +148,40 @@ export default function CheikhZikrConfigPage() {
     await loadData();
   }
 
+  // Supprimer un zikr : efface aussi ses objectifs, redistributions, Réserve et TOUTES les saisies des membres.
+  // S'il y a déjà des saisies, il faut retaper le nom du zikr pour confirmer.
+  async function handleDelete(z: ZikrDefRow) {
+    const supabase = createClient();
+    const { count } = await supabase.from('zikr_entries').select('id', { count: 'exact', head: true }).eq('zikr_id', z.id).eq('status', 'active');
+    const n = count ?? 0;
+    const name = isAr ? z.name_ar : z.name_fr;
+    if (n === 0) {
+      const ok = await confirmSheet(
+        isAr ? `حذف «${name}» نهائيًا؟ تُحذف أهدافه وإعادة توزيعاته. لا توجد تسجيلات بعد.` : `Supprimer « ${name} » définitivement ? Ses objectifs et redistributions seront effacés. Aucune récitation n'a encore été enregistrée.`,
+        { confirmLabel: isAr ? 'حذف' : 'Supprimer', danger: true }
+      );
+      if (!ok) return;
+    } else {
+      const typed = await promptSheet(
+        isAr
+          ? `تنبيه: ${nf(n)} تسجيل(ات) للأعضاء على «${name}» ستُحذف نهائيًا ولا يمكن استرجاعها. للتأكيد، اكتب اسم الذكر بالضبط: ${name}`
+          : `Attention : ${nf(n)} récitation(s) enregistrée(s) par les membres sur « ${name} » seront effacées définitivement, sans retour possible. Pour confirmer, retapez exactement le nom du zikr : ${name}`,
+        ''
+      );
+      if (typed === null) return;
+      if (typed.trim() !== name.trim()) {
+        setMsg({ ok: false, text: isAr ? 'الاسم غير مطابق: لم يُحذف شيء.' : 'Le nom ne correspond pas : rien n’a été supprimé.' });
+        return;
+      }
+    }
+    const { error } = await supabase.from('zikr_definitions').delete().eq('id', z.id);
+    if (error) return setMsg({ ok: false, text: error.message });
+    if (editId === z.id) resetForm();
+    if (selectedZikrId === z.id) setSelectedZikrId('');
+    setMsg({ ok: true, text: isAr ? `تم حذف «${name}».` : `« ${name} » a été supprimé. Les téléphones des membres se mettront à jour à leur prochaine synchronisation.` });
+    await loadData();
+  }
+
   const days = ziyara ? listDays(ziyara.start_date, ziyara.end_date) : [];
   const totalNum = parseInt(total, 10);
   const preview = previewDistribution({ total: Number.isNaN(totalNum) ? 0 : totalNum, mode, days, day: singleDate, participants: selectedMembers.size });
@@ -273,9 +307,10 @@ export default function CheikhZikrConfigPage() {
                   );
                 })()}
               </div>
-              <div className="flex gap-2">
+              <div className="flex flex-wrap gap-2">
                 <button type="button" onClick={() => startEdit(z)} className="h-10 px-4 rounded-xl border-[1.5px] border-[var(--border-subtle)] text-sm font-semibold">{isAr ? 'تعديل' : 'Modifier'}</button>
                 <button type="button" onClick={() => handleClear(z)} className="h-10 px-4 rounded-xl border-[1.5px] border-[var(--status-late)] text-[var(--status-late)] text-sm font-semibold">{isAr ? 'تصفير' : 'Remettre à zéro'}</button>
+                <button type="button" onClick={() => handleDelete(z)} className="h-10 px-4 rounded-xl bg-[var(--status-late)] text-white text-sm font-semibold">{isAr ? 'حذف' : 'Supprimer'}</button>
               </div>
             </div>
           ))}
