@@ -36,9 +36,10 @@ export function useNewBadges(ziyaraId: string | undefined | null, pathname: stri
   const refresh = useCallback(async () => {
     if (!ziyaraId || typeof navigator === 'undefined' || !navigator.onLine) return;
     const sb = createClient();
-    if (!localStorage.getItem(K_NOTIFS)) writeTs(K_NOTIFS, Date.now());
+    // Première ouverture sur ce téléphone : les notifications des dernières 24 h comptent comme nouvelles.
+    if (!localStorage.getItem(K_NOTIFS)) writeTs(K_NOTIFS, Date.now() - 24 * 3600 * 1000);
     const seenCoran = new Date(readTs(K_COURAN, 0)).toISOString();
-    const seenNotifs = new Date(readTs(K_NOTIFS, Date.now())).toISOString();
+    const seenNotifs = new Date(readTs(K_NOTIFS, Date.now() - 24 * 3600 * 1000)).toISOString();
     const [j, n] = await Promise.all([
       sb.from('quran_juz').select('id', { count: 'exact', head: true }).eq('ziyara_id', ziyaraId).is('done_at', null).gt('created_at', seenCoran),
       sb.from('user_notifications').select('id', { count: 'exact', head: true }).eq('ziyara_id', ziyaraId).gt('created_at', seenNotifs),

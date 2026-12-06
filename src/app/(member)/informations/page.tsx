@@ -8,7 +8,7 @@ import { useAppShell } from '@/components/providers/app-shell-provider';
 import { InfoBody } from '@/components/info/info-body';
 
 interface InfoRow {
-  id: string; category: 'programme' | 'infos'; title_fr: string; title_ar: string | null;
+  id: string; category: 'programme' | 'infos' | 'invocations'; title_fr: string; title_ar: string | null;
   body_fr: string; body_ar: string | null; day_date: string | null; sort_order: number;
 }
 
@@ -26,7 +26,7 @@ export default function InformationsPage() {
   const [myRooms, setMyRooms] = useState<MyRoom[]>([]);
   const [loading, setLoading] = useState(true);
   const [fromCache, setFromCache] = useState(false);
-  const [tab, setTab] = useState<'programme' | 'infos'>('programme');
+  const [tab, setTab] = useState<'programme' | 'infos' | 'invocations'>('programme');
   const [open, setOpen] = useState<Set<string>>(new Set());
   const today = new Date().toISOString().slice(0, 10);
 
@@ -67,24 +67,25 @@ export default function InformationsPage() {
 
   const list = useMemo(() => rows.filter((r) => r.category === tab).sort((a, b) => a.sort_order - b.sort_order), [rows, tab]);
   const hasProgramme = rows.some((r) => r.category === 'programme');
-  const hasInfos = rows.some((r) => r.category === 'infos');
+  const hasInfos = rows.some((r) => r.category !== 'programme');
 
   // Le jour d'aujourd'hui est ouvert par défaut ; pour les infos pratiques tout est ouvert.
   useEffect(() => {
     const next = new Set<string>();
-    for (const r of list) if (tab === 'infos' || r.day_date === today) next.add(r.id);
+    for (const r of list) if (tab !== 'programme' || r.day_date === today) next.add(r.id);
     if (next.size === 0 && list[0]) next.add(list[0].id);
     setOpen(next);
   }, [tab, list, today]);
 
   const toggle = (id: string) => setOpen((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const tabBtn = (active: boolean) => `flex-1 h-12 rounded-xl text-sm font-semibold border-[1.5px] ${active ? 'bg-[var(--accent-primary)] text-[var(--text-on-accent)] border-[var(--accent-primary)]' : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)]'}`;
+  const tabBtn = (active: boolean) => `flex-1 min-w-0 h-12 px-1 leading-tight rounded-xl text-sm font-semibold border-[1.5px] ${active ? 'bg-[var(--accent-primary)] text-[var(--text-on-accent)] border-[var(--accent-primary)]' : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)]'}`;
 
   return (
     <div className="space-y-4 pb-8">
       <div className="flex gap-2">
-        <button type="button" onClick={() => setTab('programme')} className={tabBtn(tab === 'programme')}>{isAr ? 'برنامج الرحلة' : 'Programme du voyage'}</button>
+        <button type="button" onClick={() => setTab('programme')} className={tabBtn(tab === 'programme')}>{isAr ? 'البرنامج' : 'Programme'}</button>
         <button type="button" onClick={() => setTab('infos')} className={tabBtn(tab === 'infos')}>{isAr ? 'معلومات عملية' : 'Infos pratiques'}</button>
+        <button type="button" onClick={() => setTab('invocations')} className={tabBtn(tab === 'invocations')}>{isAr ? 'أدعية' : 'Invocations'}</button>
       </div>
 
       {myRooms.length > 0 && (

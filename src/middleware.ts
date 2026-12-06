@@ -1,4 +1,5 @@
 import { NextResponse, type NextRequest } from 'next/server';
+import { pickMemberRow } from '@/lib/ziyara/current';
 import { createServerClient, type CookieOptions } from '@supabase/ssr';
 
 export async function middleware(request: NextRequest) {
@@ -44,12 +45,13 @@ export async function middleware(request: NextRequest) {
     return response;
   }
 
-  const { data: member } = await supabase
+  // Une personne peut appartenir à plusieurs voyages : on retient la ligne du voyage actif (sinon le plus récent),
+  // pour que son rôle (gestionnaire ou membre) ne dépende pas d'une ligne prise au hasard.
+  const { data: rows } = await supabase
     .from('group_members')
-    .select('role, must_change_password')
-    .eq('user_id', user.id)
-    .limit(1)
-    .maybeSingle();
+    .select('role, must_change_password, ziyaras(is_active, start_date)')
+    .eq('user_id', user.id);
+  const member = pickMemberRow(rows);
 
   if (!member) {
     return response;

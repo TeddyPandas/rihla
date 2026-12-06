@@ -1,5 +1,6 @@
 'use client';
 
+import { pickMemberRow } from '@/lib/ziyara/current';
 import { Moon, Sun } from 'lucide-react';
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
@@ -70,11 +71,12 @@ export default function LoginPage() {
 
       const { data: memberRows } = await supabase
         .from('group_members')
-        .select('role, must_change_password')
+        .select('role, must_change_password, ziyaras(is_active, start_date)')
         .eq('user_id', data.user.id);
-      const member = memberRows && memberRows.length > 0
-        ? { role: memberRows.some((r) => r.role === 'cheikh') ? 'cheikh' : memberRows[0].role,
-            must_change_password: memberRows.some((r) => r.must_change_password) }
+      // Même règle que le contrôle d'accès : le rôle du voyage actif.
+      const picked = pickMemberRow(memberRows);
+      const member = picked
+        ? { role: picked.role, must_change_password: (memberRows ?? []).some((r) => r.must_change_password) }
         : null;
 
       if (member?.must_change_password) {

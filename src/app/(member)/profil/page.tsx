@@ -1,9 +1,8 @@
 'use client';
 
 import { confirmSheet } from '@/components/ui/sheet-dialog';
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
-import { useRouter } from 'next/navigation';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { offlineDb } from '@/lib/offline/db';
 import { flushOutboxAndPull } from '@/lib/offline/sync-engine';
@@ -12,7 +11,6 @@ import { createClient } from '@/lib/supabase/client';
 import { useAppShell } from '@/components/providers/app-shell-provider';
 
 export default function ProfilPage() {
-  const router = useRouter();
   const { lang, setLang, theme, toggleTheme, palette, setPalette, arSize, setArSize, isOnline } = useAppShell();
   const isAr = lang === 'ar';
   const profile = useLiveQuery(() => offlineDb.profile.toCollection().first(), []);
@@ -23,7 +21,9 @@ export default function ProfilPage() {
 
   const synced = outboxCount === 0;
   const syncState = useSyncState();
-  const logLines = readSyncLog();
+  // Lu après l'affichage : le serveur n'a pas accès au journal stocké sur le téléphone.
+  const [logLines, setLogLines] = useState<ReturnType<typeof readSyncLog>>([]);
+  useEffect(() => { setLogLines(readSyncLog()); }, [syncState]);
   void syncState;
 
   async function syncNow() {
@@ -47,19 +47,28 @@ export default function ProfilPage() {
       if (!ok) return;
     }
     setLoggingOut(true);
+    // Chaque étape a un délai maximum : la déconnexion ne doit jamais rester figée (réseau lent, hors-ligne…).
+    const cap = <T,>(p: Promise<T>, ms: number) => Promise.race([p, new Promise<void>((r) => setTimeout(r, ms))]);
     try {
-      await createClient().auth.signOut();
-      await Promise.all([
+      await cap(createClient().auth.signOut({ scope: 'local' }), 3000);
+      await cap(Promise.all([
         offlineDb.profile.clear(),
         offlineDb.zikrDefs.clear(),
         offlineDb.goals.clear(),
         offlineDb.entries.clear(),
         offlineDb.groupSummary.clear(),
         offlineDb.outbox.clear(),
-      ]);
+        offlineDb.quranJuz.clear(),
+        offlineDb.quranSettings.clear(),
+      ]), 3000);
+      try {
+        for (const k of Object.keys(localStorage)) {
+          if (k === 'last_notif' || k.startsWith('ziyara_cached') || k.startsWith('ziyara_places_') || k.startsWith('ziyara_bios_') || k.startsWith('ziyara_seen_') || k === 'ziyara_last_sync') localStorage.removeItem(k);
+        }
+      } catch {}
     } finally {
-      router.replace('/login');
-      router.refresh();
+      // Rechargement complet vers la connexion : l'écran change aussitôt, sans rien garder de l'ancienne session.
+      window.location.replace('/login');
     }
   }
 
@@ -144,7 +153,7 @@ export default function ProfilPage() {
               </button>
               <button
                 type="button"
-                onClick={clearSyncLog}
+                onClick={() => { clearSyncLog(); setLogLines([]); }}
                 className="h-11 px-4 rounded-xl border-[1.5px] border-[var(--border-subtle)] text-sm font-semibold"
               >
                 {isAr ? 'مسح' : 'Effacer'}
