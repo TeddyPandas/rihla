@@ -60,6 +60,7 @@ export default function CheikhMembersPage() {
   }, [loadMembers]);
 
   const amPrincipal = members.some((x) => x.user_id === myUserId && x.role === 'cheikh' && x.is_principal);
+  const hasPrincipal = members.some((x) => x.role === 'cheikh' && x.is_principal);
 
   async function toggleManager(m: MemberRow) {
     const next = m.role === 'cheikh' ? 'member' : 'cheikh';
@@ -313,15 +314,22 @@ export default function CheikhMembersPage() {
                       : 'Activé'}
                   </span>
 
-                  <button
-                    type="button"
-                    onClick={() => void toggleManager(m)}
-                    className="h-9 px-3 rounded-lg border border-[var(--border-strong)] text-[var(--text-primary)] font-semibold"
-                  >
-                    {m.role === 'cheikh'
-                      ? isAr ? 'سحب صفة المسؤول' : 'Retirer gestionnaire'
-                      : isAr ? 'تعيين مسؤولاً' : 'Nommer gestionnaire'}
-                  </button>
+                  {/* Nommer : tout gestionnaire. Retirer les droits : le principal seulement (si le voyage en a un),
+                      et jamais sur le gestionnaire principal lui-même. */}
+                  {(m.role !== 'cheikh' || (!m.is_principal && (amPrincipal || !hasPrincipal))) && (
+                    <button
+                      type="button"
+                      onClick={() => void toggleManager(m)}
+                      className="h-9 px-3 rounded-lg border border-[var(--border-strong)] text-[var(--text-primary)] font-semibold"
+                    >
+                      {m.role === 'cheikh'
+                        ? isAr ? 'سحب صفة المسؤول' : 'Retirer gestionnaire'
+                        : isAr ? 'تعيين مسؤولاً' : 'Nommer gestionnaire'}
+                    </button>
+                  )}
+                  {m.is_principal && (
+                    <span className="text-xs font-semibold text-[var(--accent-primary)]">{isAr ? 'المسؤول الرئيسي' : 'Gestionnaire principal'}</span>
+                  )}
 
                   <button type="button" onClick={() => void renameMember(m)}
                     className="h-9 px-3 rounded-lg border border-[var(--border-subtle)] font-semibold">
