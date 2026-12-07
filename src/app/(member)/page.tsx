@@ -10,6 +10,7 @@ import {
   recordZikrEntryOfflineFirst,
   cancelZikrEntryOfflineFirst,
 } from '@/lib/offline/sync-engine';
+import { announceSaved } from '@/lib/ui/toast';
 import { syncLog } from '@/lib/offline/sync-state';
 import { getFesPrayerTimes } from '@/lib/prayer/fes-schedule';
 import { goalParts, splitDayGoal } from '@/lib/slots';
@@ -53,7 +54,8 @@ export default function MemberProgramPage() {
   const { lang, t, arSize } = useAppShell();
   const isAr = lang === 'ar';
 
-  const profile = useLiveQuery(() => offlineDb.profile.toCollection().first(), []);
+  // undefined = encore en lecture ; null = aucun profil sur le téléphone.
+  const profile = useLiveQuery(async () => (await offlineDb.profile.toCollection().first()) ?? null, []);
   const { notifs: notifBadge } = useBadgeCounts();
   const zikrDefs = useLiveQuery(() => offlineDb.zikrDefs.orderBy('sortOrder').toArray(), []) ?? [];
   const goals = useLiveQuery(() => offlineDb.goals.toArray(), []) ?? [];
@@ -244,7 +246,7 @@ export default function MemberProgramPage() {
     setSaveError(null);
     try {
       // Enregistrement local : ne doit jamais bloquer l'écran. Au-delà de 6 s, on libère le bouton et on le dit.
-      await Promise.race([
+      const saved = await Promise.race([
         recordZikrEntryOfflineFirst({
           ziyaraId: profile.ziyaraId,
           zikrId: activeCard.zikr.id,
@@ -254,6 +256,12 @@ export default function MemberProgramPage() {
         }),
         new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 6000)),
       ]);
+      const zName = isAr ? activeCard.zikr.nameAr : activeCard.zikr.nameFr;
+      announceSaved(
+        saved.clientMutationId,
+        isAr ? `حُفظ: ${qty.toLocaleString('ar-u-nu-latn')} ${zName}` : `${qty.toLocaleString('fr-FR')} ${zName} enregistré`,
+        isAr
+      );
       // Moment de réussite : carte terminée, ou toute la journée.
       const gain = Math.min(qty, activeCard.remaining);
       const dayLeft = totals.target - totals.done;
@@ -280,10 +288,11 @@ export default function MemberProgramPage() {
 
   async function handleCancelEntry(clientMutationId: string) {
     if (!profile?.ziyaraId) return;
-    await cancelZikrEntryOfflineFirst({
+    const id = await cancelZikrEntryOfflineFirst({
       ziyaraId: profile.ziyaraId,
       targetClientMutationId: clientMutationId,
     });
+    if (id) announceSaved(id, isAr ? 'أُلغي الإدخال' : 'Saisie annulée', isAr);
   }
 
   const totals = baseCards.reduce(
@@ -393,6 +402,11 @@ export default function MemberProgramPage() {
   }, [groupedBySlot, slotPhase]);
   // Cible du guide : la première carte encore à faire.
   const tourKey = (orderedSlots.flatMap((g) => g.items).find((c) => c.remaining > 0) ?? orderedSlots[0]?.items[0])?.key;
+
+  // Tant que le profil n'est pas lu, rien n'est affiché avec des dates ou un voyage par défaut.
+  if (profile === undefined) {
+    return <div role="status" className="py-16 text-center text-base text-[var(--text-secondary)]">{isAr ? 'جارٍ التحميل…' : 'Chargement…'}</div>;
+  }
 
   return (
     <div className="space-y-5 pb-6">
