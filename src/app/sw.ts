@@ -70,7 +70,10 @@ self.addEventListener('notificationclick', (event) => {
   event.notification.close();
   const url = (event.notification.data && event.notification.data.url) || '/';
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((list) => {
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((all) => {
+      // La fenêtre affichée d'abord : sinon on rechargerait un onglet en arrière-plan.
+      const rank = (c: Client) => ((c as WindowClient).focused ? 0 : (c as WindowClient).visibilityState === 'visible' ? 1 : 2);
+      const list = [...all].sort((a, b) => rank(a) - rank(b));
       for (const c of list) {
         if ('focus' in c) {
           void (c as WindowClient).navigate(url);

@@ -72,13 +72,15 @@ export async function cancelZikrEntryOfflineFirst(params: {
   ziyaraId: string;
   targetClientMutationId: string;
   reason?: string;
-}): Promise<void> {
+}): Promise<string | null> {
   const cancelMutationId = crypto.randomUUID();
   const nowIso = new Date().toISOString();
+  let queued = false;
 
   await offlineDb.transaction('rw', offlineDb.entries, offlineDb.outbox, async () => {
     const existing = await offlineDb.entries.get(params.targetClientMutationId);
     if (!existing || existing.status !== 'active') return;
+    queued = true;
 
     await offlineDb.entries.update(params.targetClientMutationId, {
       status: 'cancelled',
@@ -102,9 +104,10 @@ export async function cancelZikrEntryOfflineFirst(params: {
     });
   });
 
-  if (typeof navigator !== 'undefined' && navigator.onLine) {
+  if (queued && typeof navigator !== 'undefined' && navigator.onLine) {
     void flushOutboxAndPull(params.ziyaraId);
   }
+  return queued ? cancelMutationId : null;
 }
 
 /** Marque un juz comme terminé (ou non) : enregistré tout de suite sur le téléphone, envoyé dès que possible. */
@@ -114,7 +117,7 @@ export async function setQuranDoneOfflineFirst(params: {
   cycle: number;
   juz: number;
   done: boolean;
-}): Promise<void> {
+}): Promise<string> {
   const clientMutationId = crypto.randomUUID();
   const nowIso = new Date().toISOString();
   await offlineDb.transaction('rw', offlineDb.quranJuz, offlineDb.outbox, async () => {
@@ -131,6 +134,7 @@ export async function setQuranDoneOfflineFirst(params: {
   if (typeof navigator !== 'undefined' && navigator.onLine) {
     void flushOutboxAndPull(params.ziyaraId);
   }
+  return clientMutationId;
 }
 
 type SupabaseBrowser = ReturnType<typeof createClient>;
@@ -182,6 +186,15 @@ export async function installProfile(next: LocalProfile): Promise<void> {
   );
 }
 
+/** Un onglet en arrière-plan peut être endormi par le navigateur au milieu d'une écriture : la mémoire locale
+ * resterait alors verrouillée pour l'onglet utilisé. Seul l'onglet affiché synchronise. */
+function isHiddenTab(): boolean {
+  return typeof document !== 'undefined' && document.visibilityState === 'hidden';
+}
+
+/** Délai maximum d'une étape dans la mémoire du téléphone (au-delà, on abandonne et on réessaie plus tard). */
+const LOCAL_STEP_MS = 15000;
+
 let isSyncRunning = false;
 let syncStartedAt = 0;
 /** Une demande arrivée pendant une synchronisation est rejouée juste après (sinon elle serait perdue). */
@@ -189,6 +202,7 @@ let rerunZiyara: string | null = null;
 
 export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
   if (typeof navigator !== 'undefined' && !navigator.onLine) return false;
+  if (isHiddenTab()) return false;
   // Garde-fou : une synchronisation « en cours » depuis plus de 60 s est considérée comme perdue.
   if (isSyncRunning && Date.now() - syncStartedAt < 60000) {
     rerunZiyara = ziyaraId;
@@ -202,7 +216,7 @@ export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
   let rejectedMsg: string | null = null;
   try {
     const supabase = createClient();
-    const pending = await offlineDb.outbox.orderBy('id').toArray();
+    const pending = await withTimeout(offlineDb.outbox.orderBy('id').toArray(), LOCAL_STEP_MS, 'lecture locale');
     syncLog(`début : ${pending.length} en attente`);
 
     // Chaque action part avec le voyage dans lequel elle a été faite (une saisie faite avant un changement
@@ -248,7 +262,7 @@ export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
         .filter((p) => processed.has(p.clientMutationId))
         .map((p) => p.id!)
         .filter(Boolean);
-      await offlineDb.outbox.bulkDelete(idsToDelete);
+      await withTimeout(offlineDb.outbox.bulkDelete(idsToDelete), LOCAL_STEP_MS, 'écriture locale');
       syncLog(`envoi ok : ${idsToDelete.length} traitée(s), ${failed.length} rejetée(s)`);
 
       // Une saisie rejetée ne doit pas rester affichée comme valide : on la marque refusée, avec la raison.
@@ -270,7 +284,7 @@ export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
 
     // Uniquement les objectifs, saisies et juz de la personne connectée : un gestionnaire a le droit de voir
     // ceux de tout le groupe, mais son écran « membre » ne doit montrer que les siens.
-    const memberId = await resolveMemberId(supabase, ziyaraId);
+    const memberId = await withTimeout(resolveMemberId(supabase, ziyaraId), LOCAL_STEP_MS, 'profil local');
     if (!memberId) {
       syncLog('lecture impossible : membre introuvable pour ce voyage');
       setSyncState({ phase: 'error', lastError: 'Membre introuvable pour ce voyage' });
@@ -297,7 +311,7 @@ export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
       return false;
     }
 
-    await offlineDb.transaction(
+    await withTimeout(offlineDb.transaction(
       'rw',
       [offlineDb.profile, offlineDb.zikrDefs, offlineDb.goals, offlineDb.entries, offlineDb.groupSummary, offlineDb.outbox, offlineDb.quranJuz, offlineDb.quranSettings],
       async () => {
@@ -337,10 +351,9 @@ export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
           );
         }
 
+        const queuedNow = await offlineDb.outbox.toArray();
         if (entriesRes.data) {
-          const stillQueued = new Set(
-            (await offlineDb.outbox.toArray()).map((o) => o.clientMutationId)
-          );
+          const stillQueued = new Set(queuedNow.map((o) => o.clientMutationId));
           // Une saisie déjà envoyée qui n'existe plus sur le serveur (données effacées, ou saisie d'une autre
           // personne gardée par une ancienne version) est retirée. Les saisies pas encore envoyées et les refus restent.
           const onServer = new Set(entriesRes.data.map((e) => e.client_mutation_id as string));
@@ -349,9 +362,11 @@ export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
               && !(e.cancelReason ?? '').startsWith('Refusé par le serveur'))
             .map((e) => e.clientMutationId);
           if (stale.length) await offlineDb.entries.bulkDelete(stale);
-          for (const e of entriesRes.data) {
-            if (!stillQueued.has(e.client_mutation_id)) {
-              await offlineDb.entries.put({
+          // Une seule écriture groupée : la mémoire locale reste verrouillée le moins longtemps possible.
+          await offlineDb.entries.bulkPut(
+            entriesRes.data
+              .filter((e) => !stillQueued.has(e.client_mutation_id))
+              .map((e) => ({
                 clientMutationId: e.client_mutation_id,
                 serverId: e.id,
                 zikrId: e.zikr_id,
@@ -363,14 +378,13 @@ export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
                 cancelledAt: e.cancelled_at,
                 cancelReason: e.cancel_reason,
                 synced: true,
-              });
-            }
-          }
+              }))
+          );
         }
 
         if (quranRes.data) {
           // Un « terminé » fait hors ligne et pas encore envoyé ne doit pas être écrasé par la lecture serveur.
-          const pendingDone = (await offlineDb.outbox.toArray()).some((o) => o.type === 'quran_done');
+          const pendingDone = queuedNow.some((o) => o.type === 'quran_done');
           if (!pendingDone) {
             await offlineDb.quranJuz.clear();
             await offlineDb.quranJuz.bulkPut(
@@ -412,7 +426,7 @@ export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
           );
         }
       }
-    );
+    ), LOCAL_STEP_MS, 'écriture locale');
 
     syncLog('lecture ok');
     setSyncState({

@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { createClient } from '@/lib/supabase/client';
+import { flushOutboxAndPull } from '@/lib/offline/sync-engine';
 
 const K_COURAN = 'ziyara_seen_coran_at';
 const K_NOTIFS = 'ziyara_seen_notifs_at';
@@ -15,6 +16,8 @@ function writeTs(key: string, ts: number) { try { localStorage.setItem(key, Stri
 type Counts = { coran: number; notifs: number };
 let counts: Counts = { coran: 0, notifs: 0 };
 const listeners = new Set<() => void>();
+// Derniers nombres lus sur le serveur : s'ils augmentent, une attribution vient d'arriver → mise à jour des objectifs.
+let lastSeen: Counts | null = null;
 function setCounts(patch: Partial<Counts>) {
   counts = { ...counts, ...patch };
   listeners.forEach((l) => l());
@@ -47,12 +50,18 @@ export function useNewBadges(ziyaraId: string | undefined | null, pathname: stri
     ]);
     if (!j.error) setCounts({ coran: j.count ?? 0 });
     if (!n.error) setCounts({ notifs: n.count ?? 0 });
+    if (!j.error && !n.error) {
+      const now = { coran: j.count ?? 0, notifs: n.count ?? 0 };
+      const grew = lastSeen !== null && (now.coran > lastSeen.coran || now.notifs > lastSeen.notifs);
+      lastSeen = now;
+      if (grew) void flushOutboxAndPull(ziyaraId);
+    }
   }, [ziyaraId, memberId]);
 
   // En ouvrant la page concernée, on marque comme vu (ou on rafraîchit si on est ailleurs).
   useEffect(() => {
-    if (pathname.startsWith('/coran')) { writeTs(K_COURAN, Date.now()); setCounts({ coran: 0 }); }
-    if (pathname.startsWith('/notifications')) { writeTs(K_NOTIFS, Date.now()); setCounts({ notifs: 0 }); }
+    if (pathname.startsWith('/coran')) { writeTs(K_COURAN, Date.now()); setCounts({ coran: 0 }); if (lastSeen) lastSeen = { ...lastSeen, coran: 0 }; }
+    if (pathname.startsWith('/notifications')) { writeTs(K_NOTIFS, Date.now()); setCounts({ notifs: 0 }); if (lastSeen) lastSeen = { ...lastSeen, notifs: 0 }; }
     if (!pathname.startsWith('/coran') && !pathname.startsWith('/notifications')) void refresh();
   }, [pathname, refresh]);
 

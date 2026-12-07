@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { offlineDb } from '@/lib/offline/db';
 import { flushOutboxAndPull, setQuranDoneOfflineFirst } from '@/lib/offline/sync-engine';
+import { announceSaved, showToast } from '@/lib/ui/toast';
 import { createClient } from '@/lib/supabase/client';
 import { currentCycle, cycleCount, cycleRange } from '@/lib/quran/cycle';
 import { Celebrate, type Celebration } from '@/components/member/celebrate';
@@ -19,7 +20,8 @@ export default function MemberQuranPage() {
   const isAr = lang === 'ar';
   const nf = (n: number) => n.toLocaleString(isAr ? 'ar-u-nu-latn' : 'fr-FR');
 
-  const profile = useLiveQuery(() => offlineDb.profile.toCollection().first(), []);
+  // undefined = encore en lecture ; null = aucun profil sur le téléphone.
+  const profile = useLiveQuery(async () => (await offlineDb.profile.toCollection().first()) ?? null, []);
   const settings = useLiveQuery(() => offlineDb.quranSettings.toCollection().first(), []);
   const mine = useLiveQuery(() => offlineDb.quranJuz.toArray(), []) ?? [];
 
@@ -70,10 +72,25 @@ export default function MemberQuranPage() {
   }, []);
   useEffect(() => { void refreshOnline(); }, [refreshOnline, isOnline]);
 
+  const [savingJuz, setSavingJuz] = useState<string | null>(null);
   async function toggleDone(rowId: string, juz: number, done: boolean) {
-    if (!profile?.ziyaraId) return;
-    await setQuranDoneOfflineFirst({ ziyaraId: profile.ziyaraId, juzRowId: rowId, cycle, juz, done });
-    if (navigator.vibrate) navigator.vibrate(done ? 30 : 10);
+    if (!profile?.ziyaraId || savingJuz) return;
+    setSavingJuz(rowId);
+    try {
+      const id = await setQuranDoneOfflineFirst({ ziyaraId: profile.ziyaraId, juzRowId: rowId, cycle, juz, done });
+      if (navigator.vibrate) navigator.vibrate(done ? 30 : 10);
+      announceSaved(
+        id,
+        done
+          ? (isAr ? `الجزء ${nf(juz)} : تمّت القراءة` : `Juz ${juz} enregistré comme terminé`)
+          : (isAr ? `الجزء ${nf(juz)} : أُعيد إلى «لم يُنجز»` : `Juz ${juz} remis à lire`),
+        isAr
+      );
+    } catch (e) {
+      showToast({ tone: 'error', text: isAr ? 'لم يُحفظ. أعد المحاولة.' : 'Non enregistré. Réessayez.', detail: e instanceof Error ? e.message : undefined });
+    } finally {
+      setSavingJuz(null);
+    }
     setTimeout(() => void refreshOnline(), 1500);
   }
 
@@ -107,6 +124,11 @@ export default function MemberQuranPage() {
   const card = 'rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4';
   const mineCount = myCycle.length;
   const canPick = !!settings?.selfPick && mineCount < (settings?.maxSelfPick ?? 0);
+
+  // Tant que le profil n'est pas lu, rien n'est affiché avec des dates ou un voyage par défaut.
+  if (profile === undefined) {
+    return <div role="status" className="py-16 text-center text-base text-[var(--text-secondary)]">{isAr ? 'جارٍ التحميل…' : 'Chargement…'}</div>;
+  }
 
   if (settings && !settings.enabled) {
     return <div className={`${card} text-base text-[var(--text-secondary)]`}>{isAr ? 'قراءة القرآن غير مفعّلة لهذه الرحلة.' : 'La lecture du Coran n’est pas activée pour ce voyage.'}</div>;
@@ -151,8 +173,8 @@ export default function MemberQuranPage() {
                   <div className="text-2xl font-bold">{isAr ? `الجزء ${nf(j.juz)}` : `Juz ${j.juz}`}</div>
                   <div className="text-sm text-[var(--text-secondary)]">{done ? (isAr ? 'تمّت القراءة ✓' : 'Terminé ✓') : (isAr ? 'لم يُنجز بعد' : 'À lire')}</div>
                 </div>
-                <button type="button" onClick={() => toggleDone(j.id, j.juz, !done)}
-                  className={`h-14 px-5 rounded-2xl font-semibold text-[17px] ${done ? 'border-[1.5px] border-[var(--border-subtle)] bg-[var(--bg-elevated)]' : 'bg-[var(--accent-primary)] text-[var(--text-on-accent)]'}`}>
+                <button type="button" disabled={savingJuz !== null} onClick={() => toggleDone(j.id, j.juz, !done)}
+                  className={`h-14 px-5 rounded-2xl font-semibold text-[17px] disabled:opacity-60 ${done ? 'border-[1.5px] border-[var(--border-subtle)] bg-[var(--bg-elevated)]' : 'bg-[var(--accent-primary)] text-[var(--text-on-accent)]'}`}>
                   {done ? (isAr ? 'تراجع' : 'Annuler') : (isAr ? 'أنهيته' : 'Terminé')}
                 </button>
                 {j.assignedBy === 'self' && !done && (

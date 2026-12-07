@@ -12,6 +12,7 @@ import { flushOutboxAndPull, installProfile } from '@/lib/offline/sync-engine';
 import { syncPushSubscription } from '@/lib/push/client';
 import { useSyncState } from '@/lib/offline/sync-state';
 import { SyncBadge } from '@/components/member/sync-badge';
+import { Toaster } from '@/components/ui/toaster';
 import { MemberTour } from '@/components/member/tour';
 import { createClient } from '@/lib/supabase/client';
 import { getManagedZiyara, pickMemberRow } from '@/lib/ziyara/current';
@@ -104,6 +105,17 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
     const iv = setInterval(() => { void flushOutboxAndPull(id); }, 15000);
     return () => { clearTimeout(first); clearInterval(iv); };
   }, [isOnline, hasPending, profile?.ziyaraId]);
+
+  // Tant que l'app est affichée, les objectifs sont relus chaque minute (une attribution faite par le
+  // gestionnaire apparaît sans recharger la page).
+  useEffect(() => {
+    if (!profile?.ziyaraId || !isOnline) return;
+    const id = profile.ziyaraId;
+    const iv = setInterval(() => {
+      if (document.visibilityState === 'visible') void flushOutboxAndPull(id);
+    }, 60000);
+    return () => clearInterval(iv);
+  }, [isOnline, profile?.ziyaraId]);
 
   // Dès la première visite avec du réseau, on charge les pages principales pour
   // que le service worker les garde et qu'elles s'ouvrent ensuite hors ligne.
@@ -227,6 +239,7 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
         )}
         {children}
       </main>
+      <Toaster />
 
       <nav
         aria-label="Navigation"

@@ -9,6 +9,7 @@ import {
   cancelZikrEntryOfflineFirst,
 } from '@/lib/offline/sync-engine';
 import { getFesTodayDate } from '@/lib/prayer/fes-schedule';
+import { announceSaved } from '@/lib/ui/toast';
 import { useAppShell } from '@/components/providers/app-shell-provider';
 
 export default function MemberCommonPotPage() {
@@ -65,13 +66,15 @@ export default function MemberCommonPotPage() {
     if (!selectedZikr || !profile?.ziyaraId || qty <= 0) return;
     setSubmitting(true);
     try {
-      await recordZikrEntryOfflineFirst({
+      const saved = await recordZikrEntryOfflineFirst({
         ziyaraId: profile.ziyaraId,
         zikrId: selectedZikr.id,
         entryDate: fesDate,
         quantity: qty,
         source: 'pot',
       });
+      const zName = isAr ? selectedZikr.nameAr : selectedZikr.nameFr;
+      announceSaved(saved.clientMutationId, isAr ? `حُفظ: ${qty.toLocaleString('ar-u-nu-latn')} ${zName}` : `${qty.toLocaleString('fr-FR')} ${zName} enregistré`, isAr);
       setQtyInput('');
       setSelectedZikr(null);
     } finally {
@@ -172,7 +175,7 @@ export default function MemberCommonPotPage() {
                         void cancelZikrEntryOfflineFirst({
                           ziyaraId: profile.ziyaraId,
                           targetClientMutationId: entry.clientMutationId,
-                        })
+                        }).then((id) => { if (id) announceSaved(id, isAr ? 'أُلغي الإدخال' : 'Saisie annulée', isAr); })
                       }
                       className="h-9 px-3 rounded-xl border border-[var(--status-late)] text-[var(--status-late)] text-xs font-semibold"
                     >
