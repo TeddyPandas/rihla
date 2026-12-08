@@ -25,7 +25,7 @@ export default function AdminInformationsPage() {
   const isAr = lang === 'ar';
   const [ziyaraId, setZiyaraId] = useState<string | null>(null);
   const [rows, setRows] = useState<InfoRow[]>([]);
-  const [tab, setTab] = useState<'programme' | 'infos' | 'invocations'>('programme');
+  const [tab, setTab] = useState<'programme' | 'infos' | 'invocations'>('invocations');
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
 
@@ -117,9 +117,9 @@ export default function AdminInformationsPage() {
       {msg && <div role="status" className={`p-3.5 rounded-xl text-sm font-semibold ${msg.ok ? 'bg-[var(--accent-primary-soft)] text-[var(--accent-primary)]' : 'bg-[var(--status-late-soft)] text-[var(--status-late)]'}`}>{msg.text}</div>}
 
       <div className="flex gap-2">
+        <button type="button" onClick={() => { setTab('invocations'); closeForm(); }} className={tabBtn(tab === 'invocations')}>{isAr ? 'أدعية' : 'Invocations'}</button>
         <button type="button" onClick={() => { setTab('programme'); closeForm(); }} className={tabBtn(tab === 'programme')}>{isAr ? 'البرنامج' : 'Programme'}</button>
         <button type="button" onClick={() => { setTab('infos'); closeForm(); }} className={tabBtn(tab === 'infos')}>{isAr ? 'معلومات عملية' : 'Infos pratiques'}</button>
-        <button type="button" onClick={() => { setTab('invocations'); closeForm(); }} className={tabBtn(tab === 'invocations')}>{isAr ? 'أدعية' : 'Invocations'}</button>
       </div>
 
       {formOpen && (

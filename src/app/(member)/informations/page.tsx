@@ -28,7 +28,7 @@ export default function InformationsPage() {
   const [myRooms, setMyRooms] = useState<MyRoom[]>([]);
   const [loading, setLoading] = useState(true);
   const [fromCache, setFromCache] = useState(false);
-  const [tab, setTab] = useState<'programme' | 'infos' | 'invocations'>('programme');
+  const [tab, setTab] = useState<'programme' | 'infos' | 'invocations'>('invocations');
   const [open, setOpen] = useState<Set<string>>(new Set());
   const today = getFesTodayDate();
 
@@ -88,9 +88,9 @@ export default function InformationsPage() {
   return (
     <div className="space-y-4 pb-8">
       <div className="flex gap-2">
+        <button type="button" onClick={() => setTab('invocations')} className={tabBtn(tab === 'invocations')}>{isAr ? 'أدعية' : 'Invocations'}</button>
         <button type="button" onClick={() => setTab('programme')} className={tabBtn(tab === 'programme')}>{isAr ? 'البرنامج' : 'Programme'}</button>
         <button type="button" onClick={() => setTab('infos')} className={tabBtn(tab === 'infos')}>{isAr ? 'معلومات عملية' : 'Infos pratiques'}</button>
-        <button type="button" onClick={() => setTab('invocations')} className={tabBtn(tab === 'invocations')}>{isAr ? 'أدعية' : 'Invocations'}</button>
       </div>
 
       {myRooms.length > 0 && (
