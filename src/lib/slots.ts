@@ -34,8 +34,7 @@ export function goalParts(initialTarget: number, adjustedDelta: number): { base:
 
 /**
  * Répartit l'objectif du jour sur les créneaux du plan.
- * - Le programme (objectif initial) est réparti au prorata des quantités du plan.
- * - Une part retirée (redistribution donnée) est enlevée d'abord sur les créneaux les plus anciens encore à faire.
+ * - Le programme (objectif initial, moins une part donnée) est réparti au prorata des quantités du plan.
  * - Une part reçue est répartie à parts égales sur les créneaux qui restaient à sa réception
  *   (la prière en cours comprise), le surplus de la division allant au dernier ; s'il n'en restait aucun,
  *   elle va dans « Libre dans la journée ».
@@ -50,31 +49,16 @@ export function splitDayGoal<S extends string>(
   received: ReceivedPart[] = []
 ): SlotPart<S>[] {
   const { base, extra } = goalParts(initialTarget, adjustedDelta);
-  const prog = Math.max(0, initialTarget);
+  // Programme du jour (objectif initial, moins une part donnée) au prorata du plan, comme avant.
   const n = plan.length;
   const targets: number[] = new Array(n).fill(0);
   const sum = plan.reduce((a, p) => a + p.qty, 0) || 1;
-  let left = prog;
+  let left = base;
   plan.forEach((p, i) => {
-    const t = i === n - 1 ? left : Math.min(left, Math.floor((prog * p.qty) / sum));
+    const t = i === n - 1 ? left : Math.min(left, Math.floor((base * p.qty) / sum));
     targets[i] = t;
     left -= t;
   });
-
-  // Part retirée : sur les créneaux les plus anciens encore à faire (ce qui est déjà fait reste à sa place).
-  let removed = prog - base;
-  let pre = Math.max(0, done);
-  const open = targets.map((t) => { const f = Math.min(t, pre); pre -= f; return t - f; });
-  for (let i = 0; i < n && removed > 0; i++) {
-    const r = Math.min(open[i], removed);
-    targets[i] -= r;
-    removed -= r;
-  }
-  for (let i = 0; i < n && removed > 0; i++) {
-    const r = Math.min(targets[i], removed);
-    targets[i] -= r;
-    removed -= r;
-  }
 
   // Parts reçues, dans l'ordre de réception, sans dépasser l'ajustement positif réel.
   let budget = extra;
