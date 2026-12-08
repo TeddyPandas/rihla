@@ -1,6 +1,7 @@
 'use client';
 
 import React, { useEffect, useRef, useState } from 'react';
+import { usePathname } from 'next/navigation';
 import { offlineDb } from '@/lib/offline/db';
 
 /**
@@ -17,6 +18,11 @@ import { offlineDb } from '@/lib/offline/db';
  *    quand on revient dessus.
  */
 const CHANNEL = 'ziyara-onglet-actif';
+/** Seul l'espace membre (y compris la « Vue Membre » du gestionnaire) est concerné : le gestionnaire
+ * peut garder plusieurs onglets d'administration ouverts. */
+function isMemberPath(p: string | null): boolean {
+  return !!p && !p.startsWith('/admin') && !p.startsWith('/login') && !p.startsWith('/onboarding');
+}
 const SLEEP_AFTER_MS = 3 * 60 * 1000;
 
 type Mode = 'active' | 'released' | 'asleep';
@@ -26,6 +32,9 @@ export function SingleTabGuard({ children }: { children: React.ReactNode }) {
   const modeRef = useRef<Mode>('active');
   const tabId = useRef<string>('');
   const chanRef = useRef<BroadcastChannel | null>(null);
+  const pathname = usePathname();
+  const memberRef = useRef(isMemberPath(pathname));
+  memberRef.current = isMemberPath(pathname);
 
   function go(next: Mode) {
     modeRef.current = next;
@@ -48,13 +57,13 @@ export function SingleTabGuard({ children }: { children: React.ReactNode }) {
     const chan = typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel(CHANNEL) : null;
     chanRef.current = chan;
 
-    const claim = () => chan?.postMessage({ type: 'claim', id: tabId.current });
+    const claim = () => { if (memberRef.current) chan?.postMessage({ type: 'claim', id: tabId.current }); };
 
     if (chan) {
       chan.onmessage = (ev: MessageEvent) => {
         const d = ev.data as { type?: string; id?: string } | null;
         if (!d || d.id === tabId.current) return;
-        if (d.type === 'claim' && modeRef.current === 'active') go('released');
+        if (d.type === 'claim' && modeRef.current === 'active' && memberRef.current) go('released');
         // Un nouvel onglet ouvert en arrière-plan demande qui est actif : l'onglet affiché répond.
         if (d.type === 'ping' && modeRef.current === 'active' && document.visibilityState === 'visible') claim();
       };
@@ -68,7 +77,7 @@ export function SingleTabGuard({ children }: { children: React.ReactNode }) {
       if (document.visibilityState === 'hidden') {
         if (sleepTimer) clearTimeout(sleepTimer);
         sleepTimer = setTimeout(() => {
-          if (document.visibilityState === 'hidden' && modeRef.current === 'active') go('asleep');
+          if (document.visibilityState === 'hidden' && modeRef.current === 'active' && memberRef.current) go('asleep');
         }, SLEEP_AFTER_MS);
       } else {
         if (sleepTimer) { clearTimeout(sleepTimer); sleepTimer = null; }
@@ -84,6 +93,13 @@ export function SingleTabGuard({ children }: { children: React.ReactNode }) {
       chan?.close();
     };
   }, []);
+
+  // En arrivant dans l'espace membre (depuis la connexion ou l'administration), cet onglet devient l'actif.
+  useEffect(() => {
+    if (isMemberPath(pathname) && modeRef.current === 'active' && document.visibilityState === 'visible') {
+      chanRef.current?.postMessage({ type: 'claim', id: tabId.current });
+    }
+  }, [pathname]);
 
   if (mode === 'active') return <>{children}</>;
   if (mode === 'asleep') return <div className="min-h-dvh" />;
