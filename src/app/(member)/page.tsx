@@ -10,7 +10,7 @@ import {
   recordZikrEntryOfflineFirst,
   cancelZikrEntryOfflineFirst,
 } from '@/lib/offline/sync-engine';
-import { announceSaved } from '@/lib/ui/toast';
+import { announceSaved, showToast } from '@/lib/ui/toast';
 import { syncLog } from '@/lib/offline/sync-state';
 import { getFesPrayerTimes } from '@/lib/prayer/fes-schedule';
 import { goalParts, splitDayGoal } from '@/lib/slots';
@@ -242,47 +242,49 @@ export default function MemberProgramPage() {
 
   async function handleSave(qty: number) {
     if (!activeCard || !profile?.ziyaraId || qty <= 0) return;
+    const card = activeCard;
+    const zName = isAr ? card.zikr.nameAr : card.zikr.nameFr;
+    const label = isAr ? `حُفظ: ${qty.toLocaleString('ar-u-nu-latn')} ${zName}` : `${qty.toLocaleString('fr-FR')} ${zName} enregistré`;
     setSubmitting(true);
     setSaveError(null);
-    try {
-      // Enregistrement local : ne doit jamais bloquer l'écran. Au-delà de 6 s, on libère le bouton et on le dit.
-      const saved = await Promise.race([
-        recordZikrEntryOfflineFirst({
-          ziyaraId: profile.ziyaraId,
-          zikrId: activeCard.zikr.id,
-          entryDate: selectedDate,
-          quantity: qty,
-          source: 'personal',
-        }),
-        new Promise<never>((_, reject) => setTimeout(() => reject(new Error('timeout')), 6000)),
-      ]);
-      const zName = isAr ? activeCard.zikr.nameAr : activeCard.zikr.nameFr;
-      announceSaved(
-        saved.clientMutationId,
-        isAr ? `حُفظ: ${qty.toLocaleString('ar-u-nu-latn')} ${zName}` : `${qty.toLocaleString('fr-FR')} ${zName} enregistré`,
-        isAr
-      );
-      // Moment de réussite : carte terminée, ou toute la journée.
-      const gain = Math.min(qty, activeCard.remaining);
-      const dayLeft = totals.target - totals.done;
-      if (activeCard.remaining > 0 && gain >= activeCard.remaining) {
-        if (dayLeft > 0 && dayLeft - gain <= 0) setCelebrate({ kind: 'day' });
-        else setCelebrate({ kind: 'card', title: isAr ? activeCard.zikr.nameAr : activeCard.zikr.nameFr });
-      }
+    // Enregistrement local. Chaque saisie a son identifiant unique : elle ne peut pas compter deux fois.
+    const saving = recordZikrEntryOfflineFirst({
+      ziyaraId: profile.ziyaraId,
+      zikrId: card.zikr.id,
+      entryDate: selectedDate,
+      quantity: qty,
+      source: 'personal',
+    });
+    // S'il tarde (mémoire du téléphone occupée), on libère l'écran et on le dit ; la confirmation suit.
+    let slow = false;
+    const slowTimer = setTimeout(() => {
+      slow = true;
+      syncLog('enregistrement local lent : en attente');
+      showToast({ tone: 'pending', text: isAr ? 'جارٍ الحفظ…' : 'Enregistrement en cours…', detail: zName }, 60000);
       setActiveCard(null);
+      setSubmitting(false);
+    }, 6000);
+    try {
+      const saved = await saving;
+      clearTimeout(slowTimer);
+      announceSaved(saved.clientMutationId, label, isAr);
+      if (!slow) {
+        // Moment de réussite : carte terminée, ou toute la journée.
+        const gain = Math.min(qty, card.remaining);
+        const dayLeft = totals.target - totals.done;
+        if (card.remaining > 0 && gain >= card.remaining) {
+          if (dayLeft > 0 && dayLeft - gain <= 0) setCelebrate({ kind: 'day' });
+          else setCelebrate({ kind: 'card', title: zName });
+        }
+        setActiveCard(null);
+      }
     } catch (e) {
-      const timedOut = e instanceof Error && e.message === 'timeout';
-      syncLog(`enregistrement local ${timedOut ? 'trop lent' : 'en erreur'} : ${e instanceof Error ? e.message : String(e)}`);
-      setSaveError(
-        isAr
-          ? 'لم يتأكد الحفظ. تحقق من السجل قبل المحاولة مجددًا.'
-          : timedOut
-          ? 'L’enregistrement tarde. Vérifiez l’historique avant de réessayer, pour ne pas compter deux fois.'
-          : 'Enregistrement impossible. Réessayez.'
-      );
+      clearTimeout(slowTimer);
+      syncLog(`enregistrement local en erreur : ${e instanceof Error ? e.message : String(e)}`);
+      showToast({ tone: 'error', text: isAr ? 'تعذّر الحفظ. أعد المحاولة.' : 'Enregistrement impossible. Réessayez.', detail: zName }, 6000);
       setActiveCard(null);
     } finally {
-      setSubmitting(false);
+      if (!slow) setSubmitting(false);
     }
   }
 

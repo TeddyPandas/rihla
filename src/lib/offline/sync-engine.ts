@@ -196,6 +196,8 @@ function isHiddenTab(): boolean {
 const LOCAL_STEP_MS = 15000;
 
 let isSyncRunning = false;
+/** Nombre d'essais de suite où la mémoire du téléphone était occupée (remis à zéro après une réussite). */
+let localBusyStreak = 0;
 let syncStartedAt = 0;
 /** Une demande arrivée pendant une synchronisation est rejouée juste après (sinon elle serait perdue). */
 let rerunZiyara: string | null = null;
@@ -435,11 +437,21 @@ export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
       lastError: rejectedCount > 0 ? `${rejectedCount} saisie(s) refusée(s) : ${rejectedMsg}` : null,
       rejected: rejectedCount,
     });
+    localBusyStreak = 0;
     return true;
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);
     syncLog(`échec : ${msg}`);
-    setSyncState({ phase: 'error', lastError: msg });
+    if (/délai dépassé \((lecture locale|écriture locale|profil local)\)/.test(msg)) {
+      // Mémoire du téléphone momentanément occupée : rien n'est perdu, on réessaie tout seul.
+      localBusyStreak += 1;
+      setSyncState({ phase: 'error', lastError: 'Le téléphone était occupé — nouvel essai…' });
+      if (localBusyStreak <= 5) {
+        setTimeout(() => { void flushOutboxAndPull(ziyaraId); }, 3000);
+      }
+    } else {
+      setSyncState({ phase: 'error', lastError: msg });
+    }
     return false;
   } finally {
     isSyncRunning = false;
