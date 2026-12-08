@@ -165,7 +165,7 @@ export async function installProfile(next: LocalProfile): Promise<void> {
   syncLog(`changement de voyage : ${old?.ziyaraTitleFr ?? '?'} → ${next.ziyaraTitleFr}`);
   await offlineDb.transaction(
     'rw',
-    [offlineDb.profile, offlineDb.zikrDefs, offlineDb.goals, offlineDb.entries, offlineDb.groupSummary, offlineDb.outbox, offlineDb.quranJuz, offlineDb.quranSettings],
+    [offlineDb.profile, offlineDb.zikrDefs, offlineDb.goals, offlineDb.entries, offlineDb.groupSummary, offlineDb.outbox, offlineDb.quranJuz, offlineDb.quranSettings, offlineDb.received],
     async () => {
       // Les actions en attente sans voyage indiqué (ancienne version) appartiennent à l'ancien voyage.
       if (old) {
@@ -180,6 +180,7 @@ export async function installProfile(next: LocalProfile): Promise<void> {
         offlineDb.groupSummary.clear(),
         offlineDb.quranJuz.clear(),
         offlineDb.quranSettings.clear(),
+        offlineDb.received.clear(),
       ]);
       await offlineDb.profile.put(next);
     }
@@ -293,7 +294,7 @@ export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
       return false;
     }
 
-    const [defsRes, goalsRes, entriesRes, summaryRes, quranRes, quranSetRes] = await withTimeout(
+    const [defsRes, goalsRes, entriesRes, summaryRes, quranRes, quranSetRes, receivedRes] = await withTimeout(
       Promise.all([
         supabase.from('zikr_definitions').select('*').eq('ziyara_id', ziyaraId).order('sort_order'),
         fetchAll((a, b) => supabase.from('member_goals').select('*').eq('ziyara_id', ziyaraId).eq('member_id', memberId).order('id').range(a, b)),
@@ -301,6 +302,8 @@ export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
         supabase.rpc('get_group_zikr_summary', { p_ziyara_id: ziyaraId }),
         supabase.from('quran_juz').select('id, cycle, juz, assigned_by, done_at').eq('ziyara_id', ziyaraId).eq('member_id', memberId),
         supabase.from('quran_settings').select('*').eq('ziyara_id', ziyaraId).maybeSingle(),
+        // Parts reçues avec leur heure : réparties sur les prières restantes. Sans réponse, elles restent libres dans la journée.
+        supabase.rpc('get_my_received_parts', { p_ziyara_id: ziyaraId }),
       ]),
       25000,
       'lecture'
@@ -315,7 +318,7 @@ export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
 
     await withTimeout(offlineDb.transaction(
       'rw',
-      [offlineDb.profile, offlineDb.zikrDefs, offlineDb.goals, offlineDb.entries, offlineDb.groupSummary, offlineDb.outbox, offlineDb.quranJuz, offlineDb.quranSettings],
+      [offlineDb.profile, offlineDb.zikrDefs, offlineDb.goals, offlineDb.entries, offlineDb.groupSummary, offlineDb.outbox, offlineDb.quranJuz, offlineDb.quranSettings, offlineDb.received],
       async () => {
         // Le voyage a changé pendant la lecture : ces données ne sont plus celles du téléphone.
         if (!(await offlineDb.profile.toArray()).some((p) => p.ziyaraId === ziyaraId)) {
@@ -411,6 +414,19 @@ export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
               maxSelfPick: quranSetRes.data.max_self_pick,
             });
           }
+        }
+
+        if (!receivedRes.error && Array.isArray(receivedRes.data)) {
+          await offlineDb.received.clear();
+          await offlineDb.received.bulkPut(
+            (receivedRes.data as Record<string, unknown>[]).map((r) => ({
+              id: String(r.id),
+              zikrId: String(r.zikr_id),
+              toDate: (r.to_date as string | null) ?? null,
+              quantity: Number(r.quantity),
+              createdAt: String(r.created_at),
+            }))
+          );
         }
 
         if (summaryRes.data) {

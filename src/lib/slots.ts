@@ -7,18 +7,24 @@ export interface PlanItem<S extends string = string> {
 }
 
 export interface SlotPart<S extends string = string> {
-  /** Créneau du plan, ou 'anytime' pour la part reçue (libre dans la journée). */
+  /** Créneau du plan, ou 'anytime' pour la part libre dans la journée (report de la veille). */
   slot: S | 'anytime';
   target: number;
   done: number;
-  /** true : quantité reçue en cours de séjour (redistribution, report de la veille). */
+  /** true : carte « Libre dans la journée » (report de la veille, ou part reçue après la dernière prière du plan). */
   extra: boolean;
+}
+
+/** Une part reçue d'une redistribution, avec les créneaux du plan qui restaient à l'heure de réception. */
+export interface ReceivedPart {
+  qty: number;
+  /** Indices (dans le plan) des créneaux encore à venir ou en cours à la réception. Vide : libre dans la journée. */
+  eligible: number[];
 }
 
 /**
  * Sépare un objectif en part « programme » et part « reçue ».
- * La part reçue est la partie positive de l'ajustement (redistribution reçue, report de la veille) :
- * elle n'est pas répartie sur les prières, elle est à faire librement dans la journée.
+ * La part reçue est la partie positive de l'ajustement (redistribution reçue, report de la veille).
  * Une part donnée (ajustement négatif) réduit le programme. Le total reste max(0, initial + ajustement).
  */
 export function goalParts(initialTarget: number, adjustedDelta: number): { base: number; extra: number } {
@@ -27,24 +33,77 @@ export function goalParts(initialTarget: number, adjustedDelta: number): { base:
 }
 
 /**
- * Répartit le programme (base) sur les créneaux du plan, au prorata des quantités du plan,
- * puis ajoute la part reçue en « libre dans la journée ».
- * Ce qui est fait remplit d'abord les créneaux du plan dans l'ordre, puis la part reçue.
- * Sans part reçue, le dernier créneau absorbe un éventuel surplus (comportement inchangé).
+ * Répartit l'objectif du jour sur les créneaux du plan.
+ * - Le programme (objectif initial, moins une part donnée) est réparti au prorata des quantités du plan.
+ * - Une part reçue est répartie à parts égales sur les créneaux qui restaient à sa réception
+ *   (la prière en cours comprise), le surplus de la division allant au dernier ; s'il n'en restait aucun,
+ *   elle va dans « Libre dans la journée ».
+ * - Le reste de l'ajustement positif (report de la veille) va dans « Libre dans la journée ».
+ * Ce qui est fait remplit les créneaux dans l'ordre, puis la carte libre ; la dernière carte absorbe un surplus.
  */
-export function splitDayGoal<S extends string>(plan: PlanItem<S>[], base: number, extra: number, done: number): SlotPart<S>[] {
-  const out: SlotPart<S>[] = [];
+export function splitDayGoal<S extends string>(
+  plan: PlanItem<S>[],
+  initialTarget: number,
+  adjustedDelta: number,
+  done: number,
+  received: ReceivedPart[] = []
+): SlotPart<S>[] {
+  const { base, extra } = goalParts(initialTarget, adjustedDelta);
+  // Programme du jour (objectif initial, moins une part donnée) au prorata du plan, comme avant.
+  const n = plan.length;
+  const targets: number[] = new Array(n).fill(0);
   const sum = plan.reduce((a, p) => a + p.qty, 0) || 1;
   let left = base;
-  let doneLeft = done;
   plan.forEach((p, i) => {
-    const last = i === plan.length - 1;
-    const t = last ? left : Math.min(left, Math.floor((base * p.qty) / sum));
+    const t = i === n - 1 ? left : Math.min(left, Math.floor((base * p.qty) / sum));
+    targets[i] = t;
     left -= t;
-    const dn = last && extra <= 0 ? Math.max(0, doneLeft) : Math.min(t, Math.max(0, doneLeft));
-    doneLeft -= dn;
-    out.push({ slot: p.slot, target: t, done: dn, extra: false });
   });
-  if (extra > 0) out.push({ slot: 'anytime', target: extra, done: Math.max(0, doneLeft), extra: true });
+
+  // Parts reçues, dans l'ordre de réception, sans dépasser l'ajustement positif réel.
+  let budget = extra;
+  let anytime = 0;
+  for (const r of received) {
+    const q = Math.min(Math.max(0, r.qty), budget);
+    if (q <= 0) continue;
+    budget -= q;
+    const el = r.eligible.filter((i) => i >= 0 && i < n).sort((a, b) => a - b);
+    if (el.length === 0) { anytime += q; continue; }
+    const each = Math.floor(q / el.length);
+    el.forEach((i, k) => { targets[i] += k === el.length - 1 ? q - each * (el.length - 1) : each; });
+  }
+  anytime += budget;
+
+  const out: SlotPart<S>[] = [];
+  let doneLeft = Math.max(0, done);
+  plan.forEach((p, i) => {
+    const lastCard = i === n - 1 && anytime <= 0;
+    const dn = lastCard ? doneLeft : Math.min(targets[i], doneLeft);
+    doneLeft -= dn;
+    out.push({ slot: p.slot, target: targets[i], done: dn, extra: false });
+  });
+  if (anytime > 0) out.push({ slot: 'anytime', target: anytime, done: doneLeft, extra: true });
   return out;
+}
+
+/** Heure de début d'un créneau un jour donné (heure de Fès, « HH:MM »). */
+export function slotStart(slot: string, pt: Record<string, string>): string {
+  if (slot === 'morning') return pt.sunrise ?? '07:00';
+  if (slot === 'night') return '22:30';
+  return pt[slot] ?? '23:59';
+}
+
+/**
+ * Créneaux du plan encore à faire quand une part est reçue à l'instant `receivedAt` (ISO, heure de Fès = UTC)
+ * pour le jour `day` : la prière en cours (déjà entrée) et les suivantes.
+ */
+export function eligibleSlots(plan: PlanItem[], day: string, receivedAt: string, pt: Record<string, string>): number[] {
+  const all = plan.map((_, i) => i);
+  const rDay = receivedAt.slice(0, 10);
+  if (rDay < day) return all;
+  if (rDay > day) return [];
+  const t = receivedAt.slice(11, 16);
+  let cur = '00:00';
+  for (const s of ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha']) if (pt[s] && t >= pt[s]) cur = pt[s];
+  return all.filter((i) => slotStart(plan[i].slot, pt) >= cur);
 }

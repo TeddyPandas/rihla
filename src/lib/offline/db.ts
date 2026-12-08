@@ -74,6 +74,15 @@ export interface LocalQuranSettings {
   maxSelfPick: number;
 }
 
+/** Part reçue d'une redistribution (heure de réception), pour la répartir sur les prières restantes. */
+export interface LocalReceived {
+  id: string;
+  zikrId: string;
+  toDate: string | null;
+  quantity: number;
+  createdAt: string;
+}
+
 export interface OutboxMutation {
   id?: number;
   clientMutationId: string;
@@ -94,6 +103,7 @@ class ZiyaraOfflineDB extends Dexie {
   outbox!: Table<OutboxMutation, number>;
   quranJuz!: Table<LocalQuranJuz, string>;
   quranSettings!: Table<LocalQuranSettings, string>;
+  received!: Table<LocalReceived, string>;
 
   constructor() {
     super('ZiyaraFesDB');
@@ -108,6 +118,9 @@ class ZiyaraOfflineDB extends Dexie {
     this.version(2).stores({
       quranJuz: 'id, cycle, juz',
       quranSettings: 'ziyaraId',
+    });
+    this.version(3).stores({
+      received: 'id, zikrId, toDate',
     });
   }
 }

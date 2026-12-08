@@ -9,7 +9,7 @@ import { createClient } from '@/lib/supabase/client';
 import { getManagedZiyara, pickMemberRow } from '@/lib/ziyara/current';
 import { useAppShell } from '@/components/providers/app-shell-provider';
 import { getFesCurrentTime, getFesPrayerTimes, getFesTodayDate } from '@/lib/prayer/fes-schedule';
-import { goalParts, splitDayGoal } from '@/lib/slots';
+import { splitDayGoal, eligibleSlots, type ReceivedPart } from '@/lib/slots';
 
 type DashboardView = 'overview' | 'by_zikr' | 'by_member' | 'by_day' | 'stay_total';
 
@@ -65,6 +65,7 @@ export default function CheikhRealtimeDashboard() {
   const [goals, setGoals] = useState<GoalItem[]>([]);
   const [entries, setEntries] = useState<EntryItem[]>([]);
   const [pots, setPots] = useState<PotItem[]>([]);
+  const [received, setReceived] = useState<{ to_member_id: string; zikr_id: string; to_date: string | null; quantity: number; created_at: string }[]>([]);
   const [lastRefresh, setLastRefresh] = useState<Date>(new Date());
 
   const [view, setView] = useState<DashboardView>('overview');
@@ -84,7 +85,7 @@ export default function CheikhRealtimeDashboard() {
 
     if (!zData) return;
 
-    const [mRes, zRes, gRes, eRes, pRes] = await Promise.all([
+    const [mRes, zRes, gRes, eRes, pRes, rRes] = await Promise.all([
       supabase
         .from('group_members')
         .select('id, full_name, phone_e164, last_synced_at')
@@ -100,6 +101,9 @@ export default function CheikhRealtimeDashboard() {
         .order('id')
         .range(a, b)),
       supabase.from('common_pots').select('id, zikr_id, target_date, allocated_quantity').eq('ziyara_id', zData.id),
+      // Parts reçues (heure de réception) : même répartition sur les prières restantes que l'écran du membre.
+      fetchAll((a, b) => supabase.from('goal_redistributions').select('id, to_member_id, zikr_id, to_date, target_date, quantity, created_at')
+        .eq('ziyara_id', zData.id).eq('mode', 'targeted').eq('status', 'active').order('created_at').order('id').range(a, b)),
     ]);
 
     if (mRes.data) setMembers(mRes.data);
@@ -115,6 +119,12 @@ export default function CheikhRealtimeDashboard() {
     }
     if (eRes.data) {
       setEntries(eRes.data.map((e) => ({ ...e, quantity: Number(e.quantity) })));
+    }
+    if (rRes.data) {
+      setReceived(rRes.data.map((r) => ({
+        to_member_id: r.to_member_id as string, zikr_id: r.zikr_id, to_date: (r.to_date ?? r.target_date) as string | null,
+        quantity: Number(r.quantity), created_at: r.created_at,
+      })));
     }
     if (pRes.data) {
       setPots(pRes.data.map((p) => ({ ...p, allocated_quantity: Number(p.allocated_quantity) })));
@@ -241,8 +251,12 @@ export default function CheikhRealtimeDashboard() {
           }
           // Même découpage que l'écran membre : la part reçue (redistribution, report) est libre dans la journée.
           const dd: string = d;
-          const { base, extra } = goalParts(g.initial_target, g.adjusted_delta);
-          for (const part of splitDayGoal(plan, base, extra, done)) {
+          // Parts reçues ce jour-là : réparties sur les prières qui restaient à leur réception.
+          const ptd = getFesPrayerTimes(dd) as unknown as Record<string, string>;
+          const rec: ReceivedPart[] = received
+            .filter((r) => r.to_member_id === m.id && r.zikr_id === z.id && r.to_date === dd)
+            .map((r) => ({ qty: Number(r.quantity), eligible: eligibleSlots(plan, dd, r.created_at, ptd) }));
+          for (const part of splitDayGoal(plan, g.initial_target, g.adjusted_delta, done, rec)) {
             if (part.target - part.done <= 0) continue;
             rows.push({
               member: m, zikr: z, date: dd, slot: part.slot, remaining: part.target - part.done,
@@ -266,7 +280,7 @@ export default function CheikhRealtimeDashboard() {
       late: groupBy(rows.filter((r) => r.overdue)),
       todo: groupBy(rows.filter((r) => !r.overdue && (r.date === today || r.date === null))),
     };
-  }, [members, zikrs, goals, entries, filterDay, filterZikr, filterMember]);
+  }, [members, zikrs, goals, entries, received, filterDay, filterZikr, filterMember]);
   const lateList = lateRows.late;
 
   async function handleSubmitCorrection(e: React.FormEvent) {
