@@ -3,6 +3,7 @@ import { SheetDialogHost } from '@/components/ui/sheet-dialog';
 import { Amiri, IBM_Plex_Sans_Arabic } from 'next/font/google';
 import './globals.css';
 import { AppShellProvider } from '@/components/providers/app-shell-provider';
+import { SingleTabGuard } from '@/components/providers/single-tab-guard';
 
 const amiri = Amiri({
   subsets: ['arabic'],
@@ -56,7 +57,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         />
       </head>
       <body className="min-h-dvh antialiased selection:bg-[var(--accent-primary-soft)]">
-        <AppShellProvider>{children}<SheetDialogHost /></AppShellProvider>
+        <AppShellProvider><SingleTabGuard>{children}</SingleTabGuard><SheetDialogHost /></AppShellProvider>
       </body>
     </html>
   );
