@@ -6,7 +6,10 @@ import { useAppShell } from '@/components/providers/app-shell-provider';
 
 export type SlotPlan = { slot: TimeSlot; qty: number }[];
 
-const PLAN_SLOTS: TimeSlot[] = ['morning', 'fajr', 'dhuhr', 'asr', 'maghrib', 'isha', 'night'];
+// Seulement les 5 prières (Matin et Nuit restent possibles en « Moment conseillé » d'un zikr sans plan).
+const PLAN_SLOTS: TimeSlot[] = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
+// Un ancien plan qui contient Matin ou Nuit les garde tant qu'on ne les décoche pas.
+const ALL_SLOTS: TimeSlot[] = ['morning', 'fajr', 'dhuhr', 'asr', 'maghrib', 'isha', 'night'];
 const PRAYERS: TimeSlot[] = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 
 interface Props {
@@ -25,7 +28,7 @@ export function SlotPlanEditor({ value, onChange, hint }: Props) {
   const [bulk, setBulk] = React.useState('');
 
   const emit = (m: Map<TimeSlot, number>) =>
-    onChange(PLAN_SLOTS.filter((s) => m.has(s)).map((s) => ({ slot: s, qty: m.get(s) as number })));
+    onChange(ALL_SLOTS.filter((s) => m.has(s)).map((s) => ({ slot: s, qty: m.get(s) as number })));
 
   const toggle = (s: TimeSlot) => {
     const m = new Map(map);
@@ -82,7 +85,7 @@ export function SlotPlanEditor({ value, onChange, hint }: Props) {
       </div>
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-        {PLAN_SLOTS.map((s) => {
+        {ALL_SLOTS.filter((s) => PLAN_SLOTS.includes(s) || map.has(s)).map((s) => {
           const on = map.has(s);
           return (
             <div

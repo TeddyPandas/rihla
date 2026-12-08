@@ -13,7 +13,7 @@ import {
 import { announceSaved, showToast } from '@/lib/ui/toast';
 import { syncLog } from '@/lib/offline/sync-state';
 import { getFesPrayerTimes } from '@/lib/prayer/fes-schedule';
-import { goalParts, splitDayGoal } from '@/lib/slots';
+import { goalParts, splitDayGoal, eligibleSlots, type ReceivedPart } from '@/lib/slots';
 import { useFesClock } from '@/lib/prayer/use-fes-clock';
 import { useAppShell } from '@/components/providers/app-shell-provider';
 import { CounterSheet } from '@/components/member/counter-sheet';
@@ -33,6 +33,9 @@ interface CardView {
   /** Programme (initial) et part reçue en cours de séjour, pour le découpage par créneau. */
   baseTarget?: number;
   extraTarget?: number;
+  /** Sommes des objectifs initiaux et des ajustements du jour (redistributions, report). */
+  initialSum?: number;
+  deltaSum?: number;
   /** Carte de la part reçue : libre dans la journée. */
   extra?: boolean;
 }
@@ -59,6 +62,7 @@ export default function MemberProgramPage() {
   const { notifs: notifBadge } = useBadgeCounts();
   const zikrDefs = useLiveQuery(() => offlineDb.zikrDefs.orderBy('sortOrder').toArray(), []) ?? [];
   const goals = useLiveQuery(() => offlineDb.goals.toArray(), []) ?? [];
+  const received = useLiveQuery(() => offlineDb.received.toArray(), []) ?? [];
   const entries = useLiveQuery(() => offlineDb.entries.toArray(), []) ?? [];
   const groupSummary = useLiveQuery(() => offlineDb.groupSummary.toArray(), []) ?? [];
 
@@ -119,6 +123,18 @@ export default function MemberProgramPage() {
     return list;
   }, [startDate, endDate]);
 
+  // Parts reçues d'un zikr pour un jour, chacune avec les créneaux du plan qui restaient à sa réception.
+  const receivedParts = useCallback(
+    (plan: { slot: TimeSlot; qty: number }[], zikrId: string, day: string): ReceivedPart[] => {
+      const pt = getFesPrayerTimes(day) as unknown as Record<string, string>;
+      return received
+        .filter((r) => r.zikrId === zikrId && r.toDate === day)
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+        .map((r) => ({ qty: r.quantity, eligible: eligibleSlots(plan, day, r.createdAt, pt) }));
+    },
+    [received]
+  );
+
   const baseCards = useMemo(() => {
     return zikrDefs.map((z) => {
       const matchingGoals = goals.filter(
@@ -128,11 +144,13 @@ export default function MemberProgramPage() {
         (acc, g) => acc + Math.max(0, g.initialTarget + g.adjustedDelta),
         0
       );
-      let baseTarget = 0, extraTarget = 0;
+      let baseTarget = 0, extraTarget = 0, initialSum = 0, deltaSum = 0;
       for (const g of matchingGoals) {
         const p = goalParts(g.initialTarget, g.adjustedDelta);
         baseTarget += p.base;
         extraTarget += p.extra;
+        initialSum += g.initialTarget;
+        deltaSum += g.adjustedDelta;
       }
       const slot: TimeSlot = matchingGoals[0]?.slot || z.defaultSlot || 'anytime';
 
@@ -161,6 +179,8 @@ export default function MemberProgramPage() {
         groupSummary: gSum,
         baseTarget,
         extraTarget,
+        initialSum,
+        deltaSum,
       } as CardView;
     });
   }, [zikrDefs, goals, entries, selectedDate, groupSummary]);
@@ -175,9 +195,10 @@ export default function MemberProgramPage() {
         out.push(c);
         continue;
       }
-      // La part reçue en cours de séjour (redistribution, report) n'est pas répartie sur les prières :
-      // elle forme une carte « Libre dans la journée ».
-      for (const part of splitDayGoal(plan, c.baseTarget ?? c.effectiveTarget, c.extraTarget ?? 0, c.donePersonal)) {
+      // Une part reçue (redistribution) est répartie sur les prières restantes à sa réception ;
+      // le report de la veille forme une carte « Libre dans la journée ».
+      const rec = receivedParts(plan, c.zikr.id, selectedDate);
+      for (const part of splitDayGoal(plan, c.initialSum ?? c.effectiveTarget, c.deltaSum ?? 0, c.donePersonal, rec)) {
         out.push({
           ...c,
           key: part.extra ? `${c.zikr.id}:extra` : `${c.zikr.id}:${part.slot}`,
@@ -191,7 +212,7 @@ export default function MemberProgramPage() {
       }
     }
     return out;
-  }, [baseCards]);
+  }, [baseCards, receivedParts, selectedDate]);
 
   const groupedBySlot = useMemo(() => {
     return SLOT_ORDER.map((slot) => ({
@@ -219,9 +240,9 @@ export default function MemberProgramPage() {
         if (done >= target) continue;
         const plan = z.slotPlan;
         if (!plan || plan.length === 0) { if (d < fesToday) n++; continue; }
-        let base = 0, extra = 0;
-        for (const g of dayGoals) { const p = goalParts(g.initialTarget, g.adjustedDelta); base += p.base; extra += p.extra; }
-        for (const part of splitDayGoal(plan, base, extra, done)) {
+        const ini = dayGoals.reduce((a, g) => a + g.initialTarget, 0);
+        const dlt = dayGoals.reduce((a, g) => a + g.adjustedDelta, 0);
+        for (const part of splitDayGoal(plan, ini, dlt, done, receivedParts(plan, z.id, d))) {
           if (part.target - part.done <= 0) continue;
           // La part reçue (libre dans la journée) n'est en retard qu'une fois le jour passé.
           if (d < fesToday || (!part.extra && (PRAYER_IDX[part.slot] ?? 9) < curIdx)) n++;
@@ -230,7 +251,7 @@ export default function MemberProgramPage() {
       if (n > 0) out.set(d, n);
     }
     return out;
-  }, [stayDates, fesToday, fesTime, zikrDefs, goals, entries]);
+  }, [stayDates, fesToday, fesTime, zikrDefs, goals, entries, receivedParts]);
   const lateToday = lateByDay.get(fesToday) ?? 0;
   const lateDaysBefore = [...lateByDay.keys()].filter((d) => d < fesToday);
 

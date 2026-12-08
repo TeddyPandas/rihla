@@ -63,6 +63,7 @@ export default function ProfilPage() {
         offlineDb.outbox.clear(),
         offlineDb.quranJuz.clear(),
         offlineDb.quranSettings.clear(),
+        offlineDb.received.clear(),
       ]), 3000);
       try {
         for (const k of Object.keys(localStorage)) {
