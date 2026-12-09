@@ -6,7 +6,16 @@ import React from 'react';
  *  - « - texte »            -> liste à puces
  *  - lignes avec « | »      -> tableau (la première ligne est l'en-tête)
  *  - **gras** et numéros +212… (appel en un toucher)
+ *  - ligne écrite surtout en arabe -> texte arabe grand, aligné à droite
+ *  - ligne entourée d'une étoile « *texte* » -> translittération (italique, discrète)
  */
+const AR_RE = /[\u0600-\u06FF]/g;
+function isArabicLine(t: string): boolean {
+  const letters = t.replace(/[\s\d.,;:!?()«»"'\-–—*]/g, '');
+  if (!letters) return false;
+  return (t.match(AR_RE)?.length ?? 0) / letters.length > 0.5;
+}
+const TRANSLIT_RE = /^\*([^*].*[^*])\*$/;
 
 const TIME_RE = /^(\d{1,2}[hH:]\d{2}(?:\s*[–-]\s*\d{1,2}[hH:]\d{2})?)\s*:\s*(.+)$/;
 const PHONE_RE = /(\+\d[\d\s().-]{7,}\d)/g;
@@ -109,6 +118,11 @@ export function InfoBody({ body }: { body: string }) {
             </div>
           );
         }
+        if (isArabicLine(b.text)) {
+          return <p key={i} dir="rtl" className="text-start text-[23px] leading-[2.1]" style={{ fontFamily: 'var(--font-display-ar), serif' }}>{b.text}</p>;
+        }
+        const tr = TRANSLIT_RE.exec(b.text);
+        if (tr) return <p key={i} className="italic text-[14px] leading-[21px] text-[var(--text-secondary)]">{tr[1]}</p>;
         return <p key={i}>{inline(b.text, `p${i}`)}</p>;
       })}
     </div>
