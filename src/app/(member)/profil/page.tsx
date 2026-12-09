@@ -67,7 +67,7 @@ export default function ProfilPage() {
       ]), 3000);
       try {
         for (const k of Object.keys(localStorage)) {
-          if (k === 'last_notif' || k.startsWith('ziyara_cached') || k.startsWith('ziyara_places_') || k.startsWith('ziyara_bios_') || k.startsWith('ziyara_seen_') || k === 'ziyara_last_sync') localStorage.removeItem(k);
+          if (k === 'last_notif' || k.startsWith('last_notif:') || k.startsWith('ziyara_cached') || k.startsWith('ziyara_places_') || k.startsWith('ziyara_bios_') || k.startsWith('ziyara_seen_') || k === 'ziyara_last_sync') localStorage.removeItem(k);
         }
       } catch {}
     } finally {

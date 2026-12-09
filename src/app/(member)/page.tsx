@@ -80,9 +80,12 @@ export default function MemberProgramPage() {
 
   const [lastNotif, setLastNotif] = useState<{ fr: string; ar: string } | null>(null);
   useEffect(() => {
+    // Mémorisée par voyage : la dernière notification d'un ancien voyage ne doit pas s'afficher dans le nouveau.
+    const key = `last_notif:${profile?.ziyaraId ?? ''}`;
     try {
-      const c = localStorage.getItem('last_notif');
-      if (c) setLastNotif(JSON.parse(c));
+      const c = profile?.ziyaraId ? localStorage.getItem(key) : null;
+      setLastNotif(c ? JSON.parse(c) : null);
+      localStorage.removeItem('last_notif'); // ancienne clé, non liée au voyage
     } catch {}
     if (!navigator.onLine || !profile?.ziyaraId) return;
     void (async () => {
@@ -96,7 +99,10 @@ export default function MemberProgramPage() {
         if (data && data[0]) {
           const v = { fr: data[0].title_fr, ar: data[0].title_ar };
           setLastNotif(v);
-          localStorage.setItem('last_notif', JSON.stringify(v));
+          localStorage.setItem(key, JSON.stringify(v));
+        } else if (data) {
+          setLastNotif(null);
+          localStorage.removeItem(key);
         }
       } catch {}
     })();
