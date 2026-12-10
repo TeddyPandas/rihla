@@ -262,7 +262,7 @@ export default function VoyagePage() {
         <div className="sm:col-span-2 rounded-xl bg-[var(--bg-surface)] p-4 space-y-3 text-sm">
           <div className="tabular-nums">
             {isAr ? 'المدة' : 'Durée'} : <b>{duration}</b> {isAr ? 'يوم' : 'jours'}
-            {delta !== 0 && (
+            {delta !== 0 && !orig.is_active && (
               <span className="ms-2 text-[var(--accent-gold-text)] font-semibold">
                 {isAr ? `إزاحة ${delta > 0 ? '+' : ''}${delta} يوم` : `Décalage de ${delta > 0 ? '+' : ''}${delta} jour(s)`}
               </span>
