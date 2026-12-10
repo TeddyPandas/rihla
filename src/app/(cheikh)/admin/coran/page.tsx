@@ -5,7 +5,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { getManagedZiyara } from '@/lib/ziyara/current';
 import { useAppShell } from '@/components/providers/app-shell-provider';
-import { cycleCount, cycleRange } from '@/lib/quran/cycle';
+import { currentCycle, cycleCount, cycleRange } from '@/lib/quran/cycle';
 import { getFesTodayDate } from '@/lib/prayer/fes-schedule';
 import { kickPushDispatch } from '@/lib/push/kick';
 import { NamesAdmin } from '@/components/admin/names-admin';
@@ -41,9 +41,13 @@ function JuzAdmin() {
       supabase.from('quran_settings').select('*').eq('ziyara_id', zz.id).maybeSingle(),
       supabase.from('group_members').select('id, full_name, phone_e164').eq('ziyara_id', zz.id).order('full_name'),
     ]);
-    if (s.data) setSettings(s.data as Settings);
+    const st = (s.data as Settings | null) ?? null;
+    if (st) setSettings(st);
     setMembers((m.data ?? []) as Member[]);
-    await loadGrid(zz.id, 1);
+    // On ouvre sur la période en cours, la même que celle affichée aux membres (sinon on répartit un autre Coran que celui qu'ils voient).
+    const c = currentCycle(zz.start_date, zz.end_date, st?.cycle_days ?? 2, getFesTodayDate());
+    setCycle(c);
+    await loadGrid(zz.id, c);
   }, [loadGrid]);
 
   useEffect(() => { void load(); }, [load]);
@@ -103,6 +107,7 @@ function JuzAdmin() {
   const doneCount = grid.filter((g) => g.done).length;
   const assignedCount = grid.filter((g) => g.member_id).length;
   const today = getFesTodayDate();
+  const nowCycle = z ? currentCycle(z.start_date, z.end_date, settings.cycle_days, today) : 1;
   const ended = !!range && range.to < today;
   const name = (id?: string | null) => { const m = members.find((x) => x.id === id); return m ? m.full_name || m.phone_e164 : ''; };
   // Nom court affiché sous chaque juz : le prénom s'il est unique dans le groupe, sinon le nom complet.
@@ -160,7 +165,8 @@ function JuzAdmin() {
           <button type="button" disabled={cycle <= 1} onClick={() => { const c = cycle - 1; setCycle(c); if (z) void loadGrid(z.id, c); }} className="h-12 w-12 rounded-xl border-[1.5px] border-[var(--border-subtle)] disabled:opacity-40">‹</button>
           <div className="text-center">
             <h2 className="font-bold">{isAr ? `تقدّم الختمة ${cycle} / ${total}` : `Avancement · Coran n° ${cycle} / ${total}`}</h2>
-            {range && <div className="text-xs text-[var(--text-secondary)] tabular-nums">{range.from} → {range.to}{ended ? (isAr ? ' · انتهت' : ' · période terminée') : ''}</div>}
+            {range && <div className="text-xs text-[var(--text-secondary)] tabular-nums">{range.from} → {range.to}{ended ? (isAr ? ' · انتهت' : ' · période terminée') : ''}{cycle === nowCycle ? (isAr ? ' · الحالية' : ' · période en cours (celle que voient les membres)') : ''}</div>}
+            {cycle !== nowCycle && <button type="button" onClick={() => { setCycle(nowCycle); if (z) void loadGrid(z.id, nowCycle); }} className="mt-1 text-xs font-semibold text-[var(--accent-primary)] underline">{isAr ? `الذهاب إلى الفترة الحالية (${nowCycle})` : `Aller à la période en cours (n° ${nowCycle})`}</button>}
           </div>
           <button type="button" disabled={cycle >= total} onClick={() => { const c = cycle + 1; setCycle(c); if (z) void loadGrid(z.id, c); }} className="h-12 w-12 rounded-xl border-[1.5px] border-[var(--border-subtle)] disabled:opacity-40">›</button>
         </div>

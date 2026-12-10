@@ -73,6 +73,17 @@ function JuzView() {
     } catch {}
   }, []);
   useEffect(() => { void refreshOnline(); }, [refreshOnline, isOnline]);
+  // La grille suit en direct les attributions du gestionnaire (sinon un juz déjà attribué paraît libre jusqu'au rechargement).
+  useEffect(() => {
+    if (!profile?.ziyaraId) return;
+    const sb = createClient();
+    const ch = sb.channel(`quran-grid-${profile.ziyaraId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'quran_juz' }, () => { void refreshOnline(); void flushOutboxAndPull(profile.ziyaraId); })
+      .subscribe();
+    const onVisible = () => { if (document.visibilityState === 'visible') void refreshOnline(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { document.removeEventListener('visibilitychange', onVisible); void sb.removeChannel(ch); };
+  }, [profile?.ziyaraId, refreshOnline]);
 
   const [savingJuz, setSavingJuz] = useState<string | null>(null);
   async function toggleDone(rowId: string, juz: number, done: boolean) {
