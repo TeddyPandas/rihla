@@ -100,7 +100,7 @@ export default function VoyagePage() {
         p_timezone: f.timezone,
         p_start: f.start_date,
         p_end: f.end_date,
-        p_shift: shift,
+        p_shift: orig?.is_active ? false : shift, // voyage actif : jamais de décalage automatique des données réelles
       });
       if (error) throw error;
       // Le profil hors ligne (dates, titres) est rafraîchi à la prochaine synchro ; on le met à jour tout de suite.
@@ -268,6 +268,7 @@ export default function VoyagePage() {
               </span>
             )}
           </div>
+          {!orig?.is_active && (
           <label className="flex items-start gap-3 cursor-pointer">
             <input type="checkbox" checked={shift} onChange={(e) => setShift(e.target.checked)} className="mt-1 h-5 w-5 accent-[var(--accent-primary)]" />
             <span>
@@ -280,6 +281,7 @@ export default function VoyagePage() {
               </span>
             </span>
           </label>
+          )}
         </div>
 
         {fb && (
