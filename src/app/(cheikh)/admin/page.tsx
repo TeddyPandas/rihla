@@ -9,7 +9,7 @@ import { createClient } from '@/lib/supabase/client';
 import { getManagedZiyara, pickMemberRow } from '@/lib/ziyara/current';
 import { useAppShell } from '@/components/providers/app-shell-provider';
 import { getFesCurrentTime, getFesPrayerTimes, getFesTodayDate } from '@/lib/prayer/fes-schedule';
-import { splitDayGoal, eligibleSlots, type ReceivedPart } from '@/lib/slots';
+import { splitDayGoal, eligibleSlots, minusMinutes, PREFAJR_MINUTES, type ReceivedPart } from '@/lib/slots';
 
 type DashboardView = 'overview' | 'by_zikr' | 'by_member' | 'by_day' | 'stay_total';
 
@@ -215,13 +215,14 @@ export default function CheikhRealtimeDashboard() {
     const now = getFesCurrentTime();
     const slotTime = (date: string, slot: string): string => {
       const pt = getFesPrayerTimes(date) as unknown as Record<string, string>;
+      if (slot === 'prefajr') return minusMinutes(pt.fajr, PREFAJR_MINUTES);
       if (slot === 'morning') return pt.sunrise;
       if (slot === 'night' || slot === 'isha') return pt.isha;
       if (slot === 'anytime') return '23:59';
       return pt[slot] ?? '23:59';
     };
     // Un créneau est en retard une fois la prière SUIVANTE passée (on a le temps de faire son zikr après la prière).
-    const ORDER = ['morning', 'fajr', 'dhuhr', 'asr', 'maghrib', 'isha', 'night', 'anytime'];
+    const ORDER = ['prefajr', 'morning', 'fajr', 'dhuhr', 'asr', 'maghrib', 'isha', 'night', 'anytime'];
     const deadline = (date: string, slot: string): string => {
       const i = ORDER.indexOf(slot);
       const next = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'].find((x) => ORDER.indexOf(x) > i);
@@ -306,8 +307,8 @@ export default function CheikhRealtimeDashboard() {
     }
   }
 
-  const SLOT_FR: Record<string, string> = { morning: 'matin', fajr: 'après Fajr', dhuhr: 'après Dhuhr', asr: 'après Asr', maghrib: 'après Maghrib', isha: 'après Isha', night: 'la nuit', anytime: 'dans la journée' };
-  const SLOT_AR: Record<string, string> = { morning: 'الصباح', fajr: 'بعد الفجر', dhuhr: 'بعد الظهر', asr: 'بعد العصر', maghrib: 'بعد المغرب', isha: 'بعد العشاء', night: 'الليل', anytime: 'خلال اليوم' };
+  const SLOT_FR: Record<string, string> = { prefajr: 'avant Fajr', morning: 'matin', fajr: 'après Fajr', dhuhr: 'après Dhuhr', asr: 'après Asr', maghrib: 'après Maghrib', isha: 'après Isha', night: 'la nuit', anytime: 'dans la journée' };
+  const SLOT_AR: Record<string, string> = { prefajr: 'قبل الفجر', morning: 'الصباح', fajr: 'بعد الفجر', dhuhr: 'بعد الظهر', asr: 'بعد العصر', maghrib: 'بعد المغرب', isha: 'بعد العشاء', night: 'الليل', anytime: 'خلال اليوم' };
   const dayLabel = (d: string | null) => d === null ? (isAr ? 'الزيارة' : 'séjour')
     : new Date(d + 'T12:00:00Z').toLocaleDateString(isAr ? 'ar-u-nu-latn' : 'fr-FR', { weekday: 'short', day: '2-digit', month: '2-digit', timeZone: 'UTC' });
   const lateGroup = (gr: { member: MemberItem; rows: { zikr: ZikrItem; date: string | null; slot: string | null; remaining: number }[]; total: number }, tone: 'late' | 'todo') => (

@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 
-export type TimeSlot = 'morning' | 'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha' | 'night' | 'anytime';
+export type TimeSlot = 'prefajr' | 'morning' | 'fajr' | 'dhuhr' | 'asr' | 'maghrib' | 'isha' | 'night' | 'anytime';
 
 export interface LocalProfile {
   memberId: string;

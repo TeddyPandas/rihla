@@ -23,7 +23,7 @@ interface NotificationRow {
 }
 
 const DEFAULT_PREFS: ReminderPreferences = {
-  morning: true,
+  prefajr: true,
   fajr: true,
   dhuhr: true,
   asr: true,
@@ -83,7 +83,7 @@ export default function MemberNotificationsAndRemindersPage() {
     const localPrefs = localStorage.getItem('ziyara_reminder_prefs');
     if (localPrefs) {
       try {
-        setPrefs(JSON.parse(localPrefs));
+        setPrefs({ ...DEFAULT_PREFS, ...JSON.parse(localPrefs) });
       } catch {
         // Ignorer JSON corrompu
       }
@@ -106,7 +106,7 @@ export default function MemberNotificationsAndRemindersPage() {
       if (member) {
         setMemberId(member.id);
         if (member.reminder_prefs) {
-          setPrefs(member.reminder_prefs as ReminderPreferences);
+          setPrefs({ ...DEFAULT_PREFS, ...(member.reminder_prefs as ReminderPreferences) });
         }
 
         const { data: notifs } = await supabase
@@ -227,7 +227,7 @@ export default function MemberNotificationsAndRemindersPage() {
         <div className="divide-y divide-[var(--border-subtle)]">
           {(
             [
-              ['morning', t.slots.morning],
+              ['prefajr', t.slots.prefajr],
               ['fajr', t.slots.fajr],
               ['dhuhr', t.slots.dhuhr],
               ['asr', t.slots.asr],
