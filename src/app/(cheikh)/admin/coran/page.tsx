@@ -5,12 +5,12 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { getManagedZiyara } from '@/lib/ziyara/current';
 import { useAppShell } from '@/components/providers/app-shell-provider';
-import { currentCycle, cycleCount, cycleRange } from '@/lib/quran/cycle';
+import { currentCycle, cycleCount, cycleRange, daysBetween, quranStartDate } from '@/lib/quran/cycle';
 import { getFesTodayDate } from '@/lib/prayer/fes-schedule';
 import { kickPushDispatch } from '@/lib/push/kick';
 import { NamesAdmin } from '@/components/admin/names-admin';
 
-interface Settings { enabled: boolean; cycle_days: number; self_pick: boolean; max_self_pick: number }
+interface Settings { enabled: boolean; cycle_days: number; start_date: string | null; self_pick: boolean; max_self_pick: number }
 interface JuzRow { juz: number; status: string; done?: boolean; member_id?: string | null; member_name?: string | null; assigned_by?: string | null }
 interface Member { id: string; full_name: string | null; phone_e164: string }
 
@@ -18,7 +18,7 @@ function JuzAdmin() {
   const { lang } = useAppShell();
   const isAr = lang === 'ar';
   const [z, setZ] = useState<{ id: string; start_date: string; end_date: string } | null>(null);
-  const [settings, setSettings] = useState<Settings>({ enabled: true, cycle_days: 2, self_pick: true, max_self_pick: 3 });
+  const [settings, setSettings] = useState<Settings>({ enabled: true, cycle_days: 2, start_date: null, self_pick: true, max_self_pick: 3 });
   const [members, setMembers] = useState<Member[]>([]);
   const [cycle, setCycle] = useState(1);
   const [grid, setGrid] = useState<JuzRow[]>([]);
@@ -45,7 +45,7 @@ function JuzAdmin() {
     if (st) setSettings(st);
     setMembers((m.data ?? []) as Member[]);
     // On ouvre sur la période en cours, la même que celle affichée aux membres (sinon on répartit un autre Coran que celui qu'ils voient).
-    const c = currentCycle(zz.start_date, zz.end_date, st?.cycle_days ?? 2, getFesTodayDate());
+    const c = currentCycle(quranStartDate(zz.start_date, zz.end_date, st?.start_date), zz.end_date, st?.cycle_days ?? 2, getFesTodayDate());
     setCycle(c);
     await loadGrid(zz.id, c);
   }, [loadGrid]);
@@ -54,7 +54,7 @@ function JuzAdmin() {
 
   async function saveSettings() {
     if (!z) return;
-    const { error } = await createClient().from('quran_settings').upsert({ ziyara_id: z.id, ...settings });
+    const { error } = await createClient().from('quran_settings').upsert({ ziyara_id: z.id, ...settings, start_date: settings.start_date || null });
     setMsg(error ? { ok: false, text: error.message } : { ok: true, text: isAr ? 'تم الحفظ.' : 'Réglages enregistrés.' });
   }
 
@@ -100,14 +100,15 @@ function JuzAdmin() {
     await loadGrid(z.id, cycle);
   }
 
-  const total = z ? cycleCount(z.start_date, z.end_date, settings.cycle_days) : 1;
-  const range = z ? cycleRange(z.start_date, z.end_date, settings.cycle_days, cycle) : null;
+  const qStart = z ? quranStartDate(z.start_date, z.end_date, settings.start_date) : '';
+  const total = z ? cycleCount(qStart, z.end_date, settings.cycle_days) : 1;
+  const range = z ? cycleRange(qStart, z.end_date, settings.cycle_days, cycle) : null;
   const sec = 'rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4 sm:p-5 space-y-3';
   const inp = 'h-12 px-3 rounded-xl border-[1.5px] border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-base';
   const doneCount = grid.filter((g) => g.done).length;
   const assignedCount = grid.filter((g) => g.member_id).length;
   const today = getFesTodayDate();
-  const nowCycle = z ? currentCycle(z.start_date, z.end_date, settings.cycle_days, today) : 1;
+  const nowCycle = z ? currentCycle(qStart, z.end_date, settings.cycle_days, today) : 1;
   const ended = !!range && range.to < today;
   const name = (id?: string | null) => { const m = members.find((x) => x.id === id); return m ? m.full_name || m.phone_e164 : ''; };
   // Nom court affiché sous chaque juz : le prénom s'il est unique dans le groupe, sinon le nom complet.
@@ -153,6 +154,27 @@ function JuzAdmin() {
         <div className="flex flex-wrap items-center gap-3 text-sm">
           <label className="flex items-center gap-2">{isAr ? 'ختمة كل' : 'Un Coran tous les'}<input type="number" min={1} max={10} className={`${inp} w-20 tabular-nums`} value={settings.cycle_days} onChange={(e) => setSettings({ ...settings, cycle_days: Math.max(1, Math.min(10, +e.target.value || 2)) })} />{isAr ? 'أيام' : 'jours'}</label>
         </div>
+        {z && (
+          <div className="space-y-1">
+            <label className="flex flex-wrap items-center gap-2 text-sm">{isAr ? 'يبدأ القرآن يوم' : 'Le Coran commence le'}
+              <input type="date" className={`${inp} min-w-0`} min={z.start_date} max={z.end_date} value={settings.start_date || z.start_date}
+                onChange={(e) => setSettings({ ...settings, start_date: e.target.value && e.target.value !== z.start_date ? e.target.value : null })} />
+            </label>
+            <p className="text-xs text-[var(--text-secondary)] tabular-nums">
+              {(() => {
+                const qs = quranStartDate(z.start_date, z.end_date, settings.start_date);
+                const n = cycleCount(qs, z.end_date, settings.cycle_days);
+                const parts = Array.from({ length: n }, (_, i) => cycleRange(qs, z.end_date, settings.cycle_days, i + 1));
+                const last = parts[parts.length - 1];
+                const short = !!last && daysBetween(last.from, last.to) + 1 < settings.cycle_days;
+                return (isAr ? 'الفترات : ' : 'Périodes : ')
+                  + parts.map((r, i) => `n° ${i + 1} ${r.from.slice(8)}/${r.from.slice(5, 7)}→${r.to.slice(8)}/${r.to.slice(5, 7)}`).join(' · ')
+                  + (short ? (isAr ? ' · الأخيرة أقصر' : ' · ⚠ la dernière est plus courte') : '');
+              })()}
+            </p>
+            <p className="text-xs text-[var(--text-secondary)]">{isAr ? 'تغيير التاريخ أو المدة يغيّر تواريخ الختمات المُسندة.' : 'Changer la date ou la durée déplace les dates des Corans déjà attribués : à régler avant de répartir.'}</p>
+          </div>
+        )}
         <label className="flex items-center gap-3 text-sm font-semibold"><input type="checkbox" className="h-5 w-5 accent-[var(--accent-primary)]" checked={settings.self_pick} onChange={(e) => setSettings({ ...settings, self_pick: e.target.checked })} />{isAr ? 'السماح للمشاركين باختيار أجزاء حرّة' : 'Les participants peuvent choisir eux-mêmes un juz libre'}</label>
         {settings.self_pick && (
           <label className="flex items-center gap-2 text-sm">{isAr ? 'الحد الأقصى لكل شخص' : 'Maximum par personne et par période'}<input type="number" min={1} max={30} className={`${inp} w-20 tabular-nums`} value={settings.max_self_pick} onChange={(e) => setSettings({ ...settings, max_self_pick: Math.max(1, Math.min(30, +e.target.value || 3)) })} /></label>
@@ -286,6 +308,7 @@ export default function AdminQuranPage() {
   const [tab, setTab] = useState<'juz' | 'noms'>('juz');
   const [z, setZ] = useState<{ id: string; start_date: string; end_date: string } | null>(null);
   const [cycleDays, setCycleDays] = useState(2);
+  const [qStart, setQStart] = useState<string | null>(null);
 
   useEffect(() => {
     try { if (new URLSearchParams(window.location.search).get('tab') === 'noms') setTab('noms'); } catch {}
@@ -298,8 +321,11 @@ export default function AdminQuranPage() {
       const zz = await getManagedZiyara(supabase);
       if (!zz) return;
       setZ(zz);
-      const { data } = await supabase.from('quran_settings').select('cycle_days').eq('ziyara_id', zz.id).maybeSingle();
-      if (data) setCycleDays((data as { cycle_days: number }).cycle_days);
+      const { data } = await supabase.from('quran_settings').select('cycle_days, start_date').eq('ziyara_id', zz.id).maybeSingle();
+      const qs = data as { cycle_days: number; start_date: string | null } | null;
+      if (qs) setCycleDays(qs.cycle_days);
+      // Les répartitions de noms « par période du Coran » suivent le même découpage que les juz.
+      setQStart(quranStartDate(zz.start_date, zz.end_date, qs?.start_date));
     })();
   }, [tab]);
 
@@ -312,7 +338,7 @@ export default function AdminQuranPage() {
         <button type="button" role="tab" aria-selected={tab === 'noms'} onClick={() => setTab('noms')} className={tabBtn(tab === 'noms')}>{isAr ? 'الأسماء' : 'Noms'}</button>
       </div>
       {tab === 'juz' ? <JuzAdmin /> : z
-        ? <NamesAdmin key={`${z.id}-${cycleDays}`} ziyara={z} cycleDays={cycleDays} isAr={isAr} />
+        ? <NamesAdmin key={`${z.id}-${cycleDays}-${qStart}`} ziyara={z} cycleDays={cycleDays} quranStart={qStart ?? z.start_date} isAr={isAr} />
         : <div role="status" className="py-12 text-center text-[var(--text-secondary)]">{isAr ? 'جارٍ التحميل…' : 'Chargement…'}</div>}
     </div>
   );

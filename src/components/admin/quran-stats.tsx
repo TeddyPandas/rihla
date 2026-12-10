@@ -3,7 +3,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { createClient } from '@/lib/supabase/client';
 import { Donut, HBars, Kpi, Legend, LineChart } from '@/components/admin/charts';
-import { cycleCount, cycleRange } from '@/lib/quran/cycle';
+import { cycleCount, cycleRange, quranStartDate } from '@/lib/quran/cycle';
 import { getFesTodayDate } from '@/lib/prayer/fes-schedule';
 
 interface Juz { cycle: number; juz: number; member_id: string | null; done_at: string | null }
@@ -17,6 +17,7 @@ export function QuranStats({ ziyara, members, days, isAr }: {
 }) {
   const [rows, setRows] = useState<Juz[]>([]);
   const [cycleDays, setCycleDays] = useState(0);
+  const [qSet, setQSet] = useState<string | null>(null);
   const [enabled, setEnabled] = useState<boolean | null>(null);
 
   useEffect(() => {
@@ -24,10 +25,10 @@ export function QuranStats({ ziyara, members, days, isAr }: {
     const sb = createClient();
     const load = async () => {
       const [s, j] = await Promise.all([
-        sb.from('quran_settings').select('enabled, cycle_days').eq('ziyara_id', ziyara.id).maybeSingle(),
+        sb.from('quran_settings').select('enabled, cycle_days, start_date').eq('ziyara_id', ziyara.id).maybeSingle(),
         sb.from('quran_juz').select('cycle, juz, member_id, done_at').eq('ziyara_id', ziyara.id).limit(5000),
       ]);
-      setEnabled(!!s.data?.enabled); setCycleDays(Number(s.data?.cycle_days ?? 0));
+      setEnabled(!!s.data?.enabled); setCycleDays(Number(s.data?.cycle_days ?? 0)); setQSet((s.data?.start_date as string | null) ?? null);
       setRows((j.data ?? []) as Juz[]);
     };
     void load();
@@ -38,24 +39,26 @@ export function QuranStats({ ziyara, members, days, isAr }: {
   const today = getFesTodayDate();
   const m = useMemo(() => {
     if (!ziyara || !cycleDays) return null;
-    const nCycles = cycleCount(ziyara.start_date, ziyara.end_date, cycleDays);
+    const qs = quranStartDate(ziyara.start_date, ziyara.end_date, qSet);
+    const nCycles = cycleCount(qs, ziyara.end_date, cycleDays);
     const planned = nCycles * 30;
     const done = rows.filter((r) => r.done_at).length;
     const assigned = rows.filter((r) => r.member_id).length;
-    const ended = (c: number) => cycleRange(ziyara.start_date, ziyara.end_date, cycleDays, c).to < today;
+    const ended = (c: number) => cycleRange(qs, ziyara.end_date, cycleDays, c).to < today;
     const late = rows.filter((r) => r.member_id && !r.done_at && ended(r.cycle)).length;
     const khatmas = Array.from({ length: nCycles }, (_, i) => rows.filter((r) => r.cycle === i + 1 && r.done_at).length).filter((n) => n >= 30).length;
     // Cumul des juz terminés par jour, et rythme prévu (30 juz par période, réparti sur ses jours).
     const doneDay = (d: string) => rows.filter((r) => r.done_at && r.done_at.slice(0, 10) <= d).length;
     const cumD = days.filter((d) => d <= today).map(doneDay);
-    const cumT = days.map((_, i) => Math.min(planned, Math.round(((i + 1) / cycleDays) * 30)));
+    // Rythme prévu : rien avant le début du Coran, puis 30 juz par période.
+    const cumT = days.map((d) => (d < qs ? 0 : Math.min(planned, Math.round(((Math.round((Date.parse(d) - Date.parse(qs)) / 86400000) + 1) / cycleDays) * 30))));
     const perMember = members.map((mb) => {
       const mine = rows.filter((r) => r.member_id === mb.id);
       return { mb, assigned: mine.length, done: mine.filter((r) => r.done_at).length, late: mine.filter((r) => !r.done_at && ended(r.cycle)).length };
     }).filter((x) => x.assigned > 0).sort((a, b) => b.done - a.done);
     const free = Math.max(0, planned - assigned);
     return { nCycles, planned, done, assigned, late, khatmas, cumD, cumT, perMember, free };
-  }, [rows, cycleDays, ziyara, days, members, today]);
+  }, [rows, cycleDays, qSet, ziyara, days, members, today]);
 
   if (enabled === false) return <div className={card}>{isAr ? 'القرآن غير مفعّل لهذه الرحلة.' : 'Le Coran n’est pas activé pour ce voyage (Zikr & Coran > Coran).'}</div>;
   if (!m) return <div className="py-10 text-center text-[var(--text-secondary)]">{isAr ? 'جاري التحميل…' : 'Chargement…'}</div>;

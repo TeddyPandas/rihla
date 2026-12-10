@@ -7,7 +7,7 @@ import { offlineDb } from '@/lib/offline/db';
 import { flushOutboxAndPull, setQuranDoneOfflineFirst } from '@/lib/offline/sync-engine';
 import { announceSaved, showToast } from '@/lib/ui/toast';
 import { createClient } from '@/lib/supabase/client';
-import { currentCycle, cycleCount, cycleRange } from '@/lib/quran/cycle';
+import { currentCycle, cycleCount, cycleRange, quranStartDate } from '@/lib/quran/cycle';
 import { Celebrate, type Celebration } from '@/components/member/celebrate';
 import { useAppShell } from '@/components/providers/app-shell-provider';
 import { useFesClock } from '@/lib/prayer/use-fes-clock';
@@ -27,8 +27,9 @@ function JuzView() {
   const settings = useLiveQuery(() => offlineDb.quranSettings.toCollection().first(), []);
   const mine = useLiveQuery(() => offlineDb.quranJuz.toArray(), []) ?? [];
 
-  const startDate = profile?.startDate || '2026-12-19';
   const endDate = profile?.endDate || '2026-12-27';
+  // Les périodes partent du début du Coran réglé par le gestionnaire (sinon du premier jour du voyage).
+  const startDate = quranStartDate(profile?.startDate || '2026-12-18', endDate, settings?.startDate);
   const cycleDays = settings?.cycleDays ?? 2;
   const total = cycleCount(startDate, endDate, cycleDays);
   const { today } = useFesClock(60000);

@@ -15,7 +15,7 @@ interface Assign { id: string; name_id: string; member_id: string; seen_at: stri
 type Mode = 'stay' | 'cycle' | 'day';
 
 /** Onglet « Noms » côté gestionnaire : liste des noms, répartitions (vagues) et suivi de lecture. */
-export function NamesAdmin({ ziyara, cycleDays, isAr }: { ziyara: { id: string; start_date: string; end_date: string }; cycleDays: number; isAr: boolean }) {
+export function NamesAdmin({ ziyara, cycleDays, quranStart, isAr }: { ziyara: { id: string; start_date: string; end_date: string }; cycleDays: number; quranStart: string; isAr: boolean }) {
   const [mode, setMode] = useState<Mode>('stay');
   const [members, setMembers] = useState<Member[]>([]);
   const [names, setNames] = useState<NameRow[]>([]);
@@ -29,9 +29,9 @@ export function NamesAdmin({ ziyara, cycleDays, isAr }: { ziyara: { id: string; 
   const [busy, setBusy] = useState(false);
   const zid = ziyara.id;
 
-  const totalCycles = cycleCount(ziyara.start_date, ziyara.end_date, cycleDays);
+  const totalCycles = cycleCount(quranStart, ziyara.end_date, cycleDays);
   const today = getFesTodayDate();
-  const [cycle, setCycle] = useState(() => currentCycle(ziyara.start_date, ziyara.end_date, cycleDays, today));
+  const [cycle, setCycle] = useState(() => currentCycle(quranStart, ziyara.end_date, cycleDays, today));
   // Mode « chaque jour » : date de la répartition (aujourd'hui par défaut, ou le 1er jour du séjour s'il n'a pas commencé).
   const [day, setDay] = useState(() => (today < ziyara.start_date ? ziyara.start_date : today > ziyara.end_date ? ziyara.end_date : today));
   const [editId, setEditId] = useState<string | null>(null);
@@ -111,7 +111,7 @@ export function NamesAdmin({ ziyara, cycleDays, isAr }: { ziyara: { id: string; 
     const ids = [...(chosen ?? [])];
     if (ids.length === 0) { setMsg({ ok: false, text: isAr ? 'اختر شخصًا واحدًا على الأقل.' : 'Choisissez au moins une personne.' }); return; }
     const per = Math.ceil(names.length / ids.length);
-    const from = mode === 'day' ? day : mode === 'cycle' ? cycleRange(ziyara.start_date, ziyara.end_date, cycleDays, cycle).from : null;
+    const from = mode === 'day' ? day : mode === 'cycle' ? cycleRange(quranStart, ziyara.end_date, cycleDays, cycle).from : null;
     const fromTxt = from ? new Date(`${from}T12:00:00Z`).toLocaleDateString(isAr ? 'ar-u-nu-latn' : 'fr-FR', { day: 'numeric', month: 'long', timeZone: 'UTC' }) : '';
     const label = mode === 'cycle' ? (isAr ? ` للختمة ${cycle} (من ${fromTxt})` : ` pour le Coran n° ${cycle} (dès le ${fromTxt})`)
       : mode === 'day' ? (isAr ? ` ليوم ${fromTxt}` : ` pour le ${fromTxt}`) : '';
