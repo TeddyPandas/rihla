@@ -8,12 +8,13 @@ import { useAppShell } from '@/components/providers/app-shell-provider';
 import { cycleCount, cycleRange } from '@/lib/quran/cycle';
 import { getFesTodayDate } from '@/lib/prayer/fes-schedule';
 import { kickPushDispatch } from '@/lib/push/kick';
+import { NamesAdmin } from '@/components/admin/names-admin';
 
 interface Settings { enabled: boolean; cycle_days: number; self_pick: boolean; max_self_pick: number }
 interface JuzRow { juz: number; status: string; done?: boolean; member_id?: string | null; member_name?: string | null; assigned_by?: string | null }
 interface Member { id: string; full_name: string | null; phone_e164: string }
 
-export default function AdminQuranPage() {
+function JuzAdmin() {
   const { lang } = useAppShell();
   const isAr = lang === 'ar';
   const [z, setZ] = useState<{ id: string; start_date: string; end_date: string } | null>(null);
@@ -268,6 +269,45 @@ export default function AdminQuranPage() {
           <button type="button" onClick={() => void resetAssignments('all')} className="h-12 px-5 rounded-xl border-[1.5px] border-[var(--status-late)] text-[var(--status-late)] font-semibold">{isAr ? 'مسح كل الختمات' : `Tous les Coran (1 à ${total})`}</button>
         </div>
       </section>
+    </div>
+  );
+}
+
+/** Admin Coran : onglets « Juz » et « Noms ». */
+export default function AdminQuranPage() {
+  const { lang } = useAppShell();
+  const isAr = lang === 'ar';
+  const [tab, setTab] = useState<'juz' | 'noms'>('juz');
+  const [z, setZ] = useState<{ id: string; start_date: string; end_date: string } | null>(null);
+  const [cycleDays, setCycleDays] = useState(2);
+
+  useEffect(() => {
+    try { if (new URLSearchParams(window.location.search).get('tab') === 'noms') setTab('noms'); } catch {}
+  }, []);
+  // Ziyara et durée des périodes rechargées à chaque ouverture de l'onglet (les réglages Coran ont pu changer).
+  useEffect(() => {
+    if (tab !== 'noms') return;
+    void (async () => {
+      const supabase = createClient();
+      const zz = await getManagedZiyara(supabase);
+      if (!zz) return;
+      setZ(zz);
+      const { data } = await supabase.from('quran_settings').select('cycle_days').eq('ziyara_id', zz.id).maybeSingle();
+      if (data) setCycleDays((data as { cycle_days: number }).cycle_days);
+    })();
+  }, [tab]);
+
+  const tabBtn = (active: boolean) => `flex-1 min-w-0 h-12 px-1 leading-tight rounded-xl text-sm font-semibold border-[1.5px] ${active ? 'bg-[var(--accent-primary)] text-[var(--text-on-accent)] border-[var(--accent-primary)]' : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)]'}`;
+
+  return (
+    <div className="space-y-6">
+      <div className="flex gap-2" role="tablist">
+        <button type="button" role="tab" aria-selected={tab === 'juz'} onClick={() => setTab('juz')} className={tabBtn(tab === 'juz')}>{isAr ? 'الأجزاء' : 'Juz'}</button>
+        <button type="button" role="tab" aria-selected={tab === 'noms'} onClick={() => setTab('noms')} className={tabBtn(tab === 'noms')}>{isAr ? 'الأسماء' : 'Noms'}</button>
+      </div>
+      {tab === 'juz' ? <JuzAdmin /> : z
+        ? <NamesAdmin key={`${z.id}-${cycleDays}`} ziyara={z} cycleDays={cycleDays} isAr={isAr} />
+        : <div role="status" className="py-12 text-center text-[var(--text-secondary)]">{isAr ? 'جارٍ التحميل…' : 'Chargement…'}</div>}
     </div>
   );
 }

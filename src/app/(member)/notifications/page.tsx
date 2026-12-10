@@ -190,7 +190,7 @@ export default function MemberNotificationsAndRemindersPage() {
           <div className="space-y-2">
             {notifications.map((n) => {
               // Toucher une notification ouvre la page concernée (un simple rappel se lit sur place).
-              const href = ({ message: '/messages', quran: '/coran', pot_opened: '/pot', goal_assigned: '/', redistribution_received: '/', carried_over: '/', entry_corrected: '/historique' } as Record<string, string>)[n.type];
+              const href = ({ message: '/messages', quran: '/coran', names: '/coran?tab=noms', pot_opened: '/pot', goal_assigned: '/', redistribution_received: '/', carried_over: '/', entry_corrected: '/historique' } as Record<string, string>)[n.type];
               const inner = (
                 <>
                   <div className="flex items-start justify-between gap-2">

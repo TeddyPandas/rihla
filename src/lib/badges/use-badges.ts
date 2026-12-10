@@ -13,8 +13,9 @@ function readTs(key: string, fallback: number): number {
 function writeTs(key: string, ts: number) { try { localStorage.setItem(key, String(ts)); } catch {} }
 
 // Compteurs partagés entre l'en-tête, la barre du bas et la page « Aujourd'hui ».
-type Counts = { coran: number; notifs: number };
-let counts: Counts = { coran: 0, notifs: 0 };
+// names = noms à prier reçus et pas encore vus (gardé sur le serveur : seen_at).
+type Counts = { coran: number; notifs: number; names: number };
+let counts: Counts = { coran: 0, notifs: 0, names: 0 };
 const listeners = new Set<() => void>();
 // Derniers nombres lus sur le serveur : s'ils augmentent, une attribution vient d'arriver → mise à jour des objectifs.
 let lastSeen: Counts | null = null;
@@ -24,7 +25,7 @@ function setCounts(patch: Partial<Counts>) {
 }
 const subscribe = (l: () => void) => { listeners.add(l); return () => { listeners.delete(l); }; };
 const getSnapshot = () => counts;
-const serverSnapshot: Counts = { coran: 0, notifs: 0 };
+const serverSnapshot: Counts = { coran: 0, notifs: 0, names: 0 };
 
 /** Lecture seule des pastilles (pour n'importe quel écran). */
 export function useBadgeCounts(): Counts {
@@ -43,16 +44,20 @@ export function useNewBadges(ziyaraId: string | undefined | null, pathname: stri
     if (!localStorage.getItem(K_NOTIFS)) writeTs(K_NOTIFS, Date.now() - 24 * 3600 * 1000);
     const seenCoran = new Date(readTs(K_COURAN, 0)).toISOString();
     const seenNotifs = new Date(readTs(K_NOTIFS, Date.now() - 24 * 3600 * 1000)).toISOString();
-    const [j, n] = await Promise.all([
+    const me = memberId ?? '00000000-0000-0000-0000-000000000000';
+    const [j, n, nm] = await Promise.all([
       // Seulement les juz de la personne (un gestionnaire voit ceux de tout le groupe).
-      sb.from('quran_juz').select('id', { count: 'exact', head: true }).eq('ziyara_id', ziyaraId).eq('member_id', memberId ?? '00000000-0000-0000-0000-000000000000').is('done_at', null).gt('created_at', seenCoran),
+      sb.from('quran_juz').select('id', { count: 'exact', head: true }).eq('ziyara_id', ziyaraId).eq('member_id', me).is('done_at', null).gt('created_at', seenCoran),
       sb.from('user_notifications').select('id', { count: 'exact', head: true }).eq('ziyara_id', ziyaraId).gt('created_at', seenNotifs),
+      sb.from('prayer_name_assignments').select('id', { count: 'exact', head: true }).eq('ziyara_id', ziyaraId).eq('member_id', me).is('seen_at', null),
     ]);
+    // Table absente (migration pas encore passée) : on ignore l'erreur, la pastille reste à 0.
+    if (!nm.error) setCounts({ names: nm.count ?? 0 });
     if (!j.error) setCounts({ coran: j.count ?? 0 });
     if (!n.error) setCounts({ notifs: n.count ?? 0 });
     if (!j.error && !n.error) {
-      const now = { coran: j.count ?? 0, notifs: n.count ?? 0 };
-      const grew = lastSeen !== null && (now.coran > lastSeen.coran || now.notifs > lastSeen.notifs);
+      const now = { coran: j.count ?? 0, notifs: n.count ?? 0, names: nm.error ? 0 : nm.count ?? 0 };
+      const grew = lastSeen !== null && (now.coran > lastSeen.coran || now.notifs > lastSeen.notifs || now.names > lastSeen.names);
       lastSeen = now;
       if (grew) void flushOutboxAndPull(ziyaraId);
     }
@@ -77,6 +82,7 @@ export function useNewBadges(ziyaraId: string | undefined | null, pathname: stri
       ? sb.channel(`badges-${ziyaraId}`)
           .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'user_notifications' }, () => { void refresh(); })
           .on('postgres_changes', { event: '*', schema: 'public', table: 'quran_juz' }, () => { void refresh(); })
+          .on('postgres_changes', { event: '*', schema: 'public', table: 'prayer_name_assignments' }, () => { void refresh(); })
           .subscribe()
       : null;
     return () => {
@@ -88,4 +94,10 @@ export function useNewBadges(ziyaraId: string | undefined | null, pathname: stri
   }, [refresh, ziyaraId]);
 
   return useBadgeCounts();
+}
+
+/** À appeler quand le membre ouvre l'onglet « Noms » : la pastille disparaît tout de suite. */
+export function clearNamesBadge() {
+  setCounts({ names: 0 });
+  if (lastSeen) lastSeen = { ...lastSeen, names: 0 };
 }

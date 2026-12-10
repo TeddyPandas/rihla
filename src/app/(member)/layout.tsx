@@ -137,7 +137,9 @@ export default function MemberLayout({ children }: { children: React.ReactNode }
 
   const [menuOpen, setMenuOpen] = useState(false);
   const unreadMsgs = useUnreadMessages(profile?.ziyaraId);
-  const { coran: coranBadge, notifs: notifBadge } = useNewBadges(profile?.ziyaraId, pathname, profile?.memberId);
+  const { coran: juzBadge, notifs: notifBadge, names: namesBadge } = useNewBadges(profile?.ziyaraId, pathname, profile?.memberId);
+  // La pastille « Coran » compte les nouveaux juz et les noms à prier pas encore vus.
+  const coranBadge = juzBadge + namesBadge;
   useEffect(() => {
     setMenuOpen(false);
   }, [pathname]);
