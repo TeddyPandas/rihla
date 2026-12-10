@@ -73,6 +73,28 @@ export default function AdminQuranPage() {
     await loadGrid(z.id, cycle);
   }
 
+  async function resetAssignments(scope: 'cycle' | 'all') {
+    if (!z) return;
+    const supabase = createClient();
+    let q = supabase.from('quran_juz').select('id', { count: 'exact', head: true }).eq('ziyara_id', z.id);
+    let qd = supabase.from('quran_juz').select('id', { count: 'exact', head: true }).eq('ziyara_id', z.id).not('done_at', 'is', null);
+    if (scope === 'cycle') { q = q.eq('cycle', cycle); qd = qd.eq('cycle', cycle); }
+    const [{ count: nAll, error: e1 }, { count: nDone }] = await Promise.all([q, qd]);
+    if (e1) { setMsg({ ok: false, text: e1.message }); return; }
+    if (!nAll) { setMsg({ ok: true, text: isAr ? 'لا يوجد إسناد لمسحه.' : 'Aucune attribution à réinitialiser.' }); return; }
+    const where = scope === 'cycle' ? (isAr ? `الختمة ${cycle}` : `le Coran n° ${cycle}`) : (isAr ? 'كل الختمات' : 'tous les Coran');
+    const ok = await confirmSheet(isAr
+      ? `مسح إسناد ${where} : ${nAll} جزءًا (منها ${nDone ?? 0} منجز). لا رجوع.`
+      : `Effacer les attributions de ${where} : ${nAll} juz (dont ${nDone ?? 0} déjà terminés). Les juz redeviennent libres, les lectures terminées sont perdues. Action irréversible.`,
+      { confirmLabel: isAr ? 'مسح' : 'Réinitialiser', danger: true });
+    if (!ok) return;
+    let del = supabase.from('quran_juz').delete().eq('ziyara_id', z.id);
+    if (scope === 'cycle') del = del.eq('cycle', cycle);
+    const { error } = await del;
+    setMsg(error ? { ok: false, text: error.message } : { ok: true, text: isAr ? 'تمت إعادة التعيين.' : `Attributions réinitialisées (${nAll} juz libérés).` });
+    await loadGrid(z.id, cycle);
+  }
+
   const total = z ? cycleCount(z.start_date, z.end_date, settings.cycle_days) : 1;
   const range = z ? cycleRange(z.start_date, z.end_date, settings.cycle_days, cycle) : null;
   const sec = 'rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4 sm:p-5 space-y-3';
@@ -236,6 +258,15 @@ export default function AdminQuranPage() {
           ))}
         </ul>
         </details>
+      </section>
+
+      <section className={`${sec} border-[var(--status-late)]`}>
+        <h2 className="text-lg font-bold text-[var(--status-late)]">{isAr ? 'إعادة تعيين الإسناد' : 'Réinitialiser les attributions'}</h2>
+        <p className="text-sm text-[var(--text-secondary)]">{isAr ? 'تصبح الأجزاء حرّة من جديد، ويُمسح ما أُنجز. يمكنك بعدها التوزيع التلقائي.' : 'Les juz redeviennent libres et les lectures terminées sont effacées. Vous pouvez ensuite répartir à nouveau.'}</p>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" onClick={() => void resetAssignments('cycle')} className="h-12 px-5 rounded-xl border-[1.5px] border-[var(--status-late)] text-[var(--status-late)] font-semibold">{isAr ? `مسح الختمة ${cycle}` : `Ce Coran (n° ${cycle})`}</button>
+          <button type="button" onClick={() => void resetAssignments('all')} className="h-12 px-5 rounded-xl border-[1.5px] border-[var(--status-late)] text-[var(--status-late)] font-semibold">{isAr ? 'مسح كل الختمات' : `Tous les Coran (1 à ${total})`}</button>
+        </div>
       </section>
     </div>
   );

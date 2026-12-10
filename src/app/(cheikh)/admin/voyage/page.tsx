@@ -100,7 +100,7 @@ export default function VoyagePage() {
         p_timezone: f.timezone,
         p_start: f.start_date,
         p_end: f.end_date,
-        p_shift: shift,
+        p_shift: orig?.is_active ? false : shift, // voyage actif : jamais de décalage automatique des données réelles
       });
       if (error) throw error;
       // Le profil hors ligne (dates, titres) est rafraîchi à la prochaine synchro ; on le met à jour tout de suite.
@@ -262,12 +262,13 @@ export default function VoyagePage() {
         <div className="sm:col-span-2 rounded-xl bg-[var(--bg-surface)] p-4 space-y-3 text-sm">
           <div className="tabular-nums">
             {isAr ? 'المدة' : 'Durée'} : <b>{duration}</b> {isAr ? 'يوم' : 'jours'}
-            {delta !== 0 && (
+            {delta !== 0 && !orig.is_active && (
               <span className="ms-2 text-[var(--accent-gold-text)] font-semibold">
                 {isAr ? `إزاحة ${delta > 0 ? '+' : ''}${delta} يوم` : `Décalage de ${delta > 0 ? '+' : ''}${delta} jour(s)`}
               </span>
             )}
           </div>
+          {!orig?.is_active && (
           <label className="flex items-start gap-3 cursor-pointer">
             <input type="checkbox" checked={shift} onChange={(e) => setShift(e.target.checked)} className="mt-1 h-5 w-5 accent-[var(--accent-primary)]" />
             <span>
@@ -280,6 +281,7 @@ export default function VoyagePage() {
               </span>
             </span>
           </label>
+          )}
         </div>
 
         {fb && (

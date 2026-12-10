@@ -88,6 +88,7 @@ export default function CheikhZikrConfigPage() {
   const [kind, setKind] = useState<Kind>('per_person');
   const [period, setPeriod] = useState<Period>('daily');
   const [day, setDay] = useState('');
+  const [fromDay, setFromDay] = useState(''); // « chaque jour » : date de début (vide = dès le début du séjour)
   const [withPrayers, setWithPrayers] = useState<'no' | 'yes'>('no');
   const [plan, setPlan] = useState<SlotPlan>([]);           // chacun : nombre exact par prière
   const [splitPrayers, setSplitPrayers] = useState<TimeSlot[]>([]); // réparti : prières en parts égales
@@ -122,6 +123,7 @@ export default function CheikhZikrConfigPage() {
   useEffect(() => { void loadData(); }, [loadData]);
 
   const days = useMemo(() => (ziyara ? listDays(ziyara.start_date, ziyara.end_date) : []), [ziyara]);
+  const runDays = useMemo(() => (fromDay ? days.filter((d) => d >= fromDay) : days), [days, fromDay]);
   const memberName = (id: string) => { const m = members.find((x) => x.id === id); return m?.full_name || m?.phone_e164 || '?'; };
   const fmtDate = (d: string) => new Date(`${d}T12:00:00Z`).toLocaleDateString(isAr ? 'ar-u-nu-latn' : 'fr-FR', { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'UTC' });
   const slotLabel = (s: TimeSlot) => t.slots[s];
@@ -240,9 +242,9 @@ export default function CheikhZikrConfigPage() {
     : kind === 'per_person' ? (plan.length ? plan : null)
     : (splitPrayers.length ? PRAYERS.filter((p) => splitPrayers.includes(p)).map((p) => ({ slot: p, qty: 1 })) : null);
   const nWho = who.size;
-  const cycles = period === 'daily' ? days.length : 1;
+  const cycles = period === 'daily' ? runDays.length : 1;
   const preview = kind === 'split' && qtyNum > 0 && nWho > 0
-    ? previewDistribution({ total: qtyNum, mode: period, days, day, participants: nWho })
+    ? previewDistribution({ total: qtyNum, mode: period, days: runDays, day, participants: nWho })
     : null;
 
   // Plan « parts égales » (réparti) ou nombres exacts (chacun) ?
@@ -263,7 +265,7 @@ export default function CheikhZikrConfigPage() {
     setZikrId(z?.id ?? '');
     if (z) loadZikrConfig(z);
     else { setKind('per_person'); setPeriod('daily'); setWithPrayers('no'); setPlan([]); setSplitPrayers([]); setSlot('anytime'); setCarry(true); }
-    setQty('');
+    setQty(''); setFromDay('');
     setWho(new Set(members.map((m) => m.id))); setMq('');
     setWiz(startAt);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -308,13 +310,14 @@ export default function CheikhZikrConfigPage() {
     setZikrId(''); setWiz(1);
   }
 
-  const step3Valid = !conflict && !!chosen && qtyNum > 0 && (period !== 'day' || !!day)
+  const step3Valid = !conflict && !!chosen && qtyNum > 0 && (period !== 'day' || !!day) && (period !== 'daily' || runDays.length > 0)
     && (!prayerMode || (kind === 'per_person' ? plan.length > 0 : splitPrayers.length > 0));
 
   async function validate() {
     if (!ziyara || !chosen || !step3Valid || nWho === 0) return;
     setBusy(true); setMsg(null);
     const supabase = createClient();
+    const fromParam = period === 'daily' && fromDay && days.length > 0 && fromDay > days[0] ? fromDay : null;
     const up = await supabase.rpc('update_zikr', {
       p_zikr_id: chosen.id, p_name_fr: chosen.name_fr, p_name_ar: chosen.name_ar, p_arabic_text: chosen.arabic_text,
       p_default_slot: prayerMode ? 'anytime' : slot,
@@ -326,11 +329,11 @@ export default function CheikhZikrConfigPage() {
       ? await supabase.rpc('assign_per_person', {
           p_ziyara_id: ziyara.id, p_zikr_id: chosen.id, p_quantity: qtyNum, p_mode: period,
           p_day: period === 'day' ? day : null, p_member_ids: Array.from(who),
-          p_slot_plan: period !== 'stay' ? effPlan : null, p_slot: prayerMode ? 'anytime' : slot,
+          p_slot_plan: period !== 'stay' ? effPlan : null, p_slot: prayerMode ? 'anytime' : slot, p_from: fromParam,
         })
       : await supabase.rpc('distribute_zikr', {
           p_ziyara_id: ziyara.id, p_zikr_id: chosen.id, p_total: qtyNum, p_mode: period,
-          p_day: period === 'day' ? day : null, p_member_ids: Array.from(who), p_slot: prayerMode ? 'anytime' : slot,
+          p_day: period === 'day' ? day : null, p_member_ids: Array.from(who), p_slot: prayerMode ? 'anytime' : slot, p_from: fromParam,
         });
     setBusy(false);
     if (res.error) return setMsg({ ok: false, text: res.error.message });
@@ -350,7 +353,7 @@ export default function CheikhZikrConfigPage() {
         : (isAr ? `، مقسّم بالتساوي ${splitPrayers.map(slotLabel).join('، ')}` : `, en parts égales ${splitPrayers.map((s) => slotLabel(s).toLowerCase()).join(', ')}`)
       : (slot !== 'anytime' ? (isAr ? ` · ${slotLabel(slot)}` : ` · ${slotLabel(slot).toLowerCase()}`) : '');
     const when = period === 'daily'
-      ? (isAr ? `كل يوم من ${fmtDate(days[0])} إلى ${fmtDate(days[days.length - 1])}` : `chaque jour, du ${fmtDate(days[0])} au ${fmtDate(days[days.length - 1])}`)
+      ? (isAr ? `كل يوم من ${fmtDate(runDays[0])} إلى ${fmtDate(runDays[runDays.length - 1])}` : `chaque jour, du ${fmtDate(runDays[0])} au ${fmtDate(runDays[runDays.length - 1])}`)
       : period === 'day' ? (isAr ? `يوم ${fmtDate(day)}` : `le ${fmtDate(day)}`)
       : (isAr ? 'مرة واحدة لكامل الزيارة' : 'une fois, sur tout le séjour');
     if (kind === 'per_person') {
@@ -452,6 +455,11 @@ export default function CheikhZikrConfigPage() {
                   { v: 'stay', title: isAr ? 'مرة واحدة لكامل الزيارة' : 'Une fois, sur tout le séjour' },
                   { v: 'day', title: isAr ? 'يوم واحد فقط' : 'Un seul jour' },
                 ]} />
+                {period === 'daily' && (
+                  <div className="mt-2"><label className={lbl}>{isAr ? 'ابتداءً من (اختياري)' : 'À partir du (optionnel)'}</label>
+                    <input type="date" min={ziyara?.start_date} max={ziyara?.end_date} value={fromDay} onChange={(e) => setFromDay(e.target.value)} className={`${inp} tabular-nums`} />
+                    <p className="mt-1 text-xs text-[var(--text-secondary)]">{isAr ? 'إن تُرك فارغًا: من بداية الزيارة.' : 'Laissé vide : dès le premier jour du séjour.'}</p></div>
+                )}
                 {period === 'day' && (
                   <div className="mt-2"><label className={lbl}>{isAr ? 'التاريخ' : 'Jour'}</label>
                     <input type="date" min={ziyara?.start_date} max={ziyara?.end_date} value={day} onChange={(e) => setDay(e.target.value)} className={`${inp} tabular-nums`} /></div>
