@@ -35,7 +35,7 @@ interface MemberOption { id: string; full_name: string | null; phone_e164: strin
 type Kind = 'per_person' | 'split';
 type Period = 'daily' | 'stay' | 'day';
 
-const PRAYERS: TimeSlot[] = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
+const PRAYERS: TimeSlot[] = ['prefajr', 'fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 const sec = 'rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-5';
 const inp = 'w-full h-12 px-3 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-sm';
 const lbl = 'block text-xs font-semibold text-[var(--text-secondary)] mb-1';
@@ -128,7 +128,7 @@ export default function CheikhZikrConfigPage() {
 
   // ——— Phrases en langage simple ———
   function asgSentence(a: AssignmentRow): string {
-    const when = a.mode === 'daily' ? (isAr ? `كل يوم (${a.cycles} أيام)` : `chaque jour (${a.cycles} jours)`)
+    const when = a.mode === 'daily' ? (isAr ? 'كل يوم' : 'chaque jour')
       : a.mode === 'day' ? (isAr ? `يوم ${a.target_date}` : `le ${a.target_date ? fmtDate(a.target_date) : '?'}`)
       : (isAr ? 'لكامل الزيارة' : 'sur tout le séjour');
     if (a.kind === 'per_person') {
@@ -350,7 +350,7 @@ export default function CheikhZikrConfigPage() {
         : (isAr ? `، مقسّم بالتساوي ${splitPrayers.map(slotLabel).join('، ')}` : `, en parts égales ${splitPrayers.map((s) => slotLabel(s).toLowerCase()).join(', ')}`)
       : (slot !== 'anytime' ? (isAr ? ` · ${slotLabel(slot)}` : ` · ${slotLabel(slot).toLowerCase()}`) : '');
     const when = period === 'daily'
-      ? (isAr ? `كل يوم من ${fmtDate(days[0])} إلى ${fmtDate(days[days.length - 1])} (${days.length} أيام)` : `chaque jour, du ${fmtDate(days[0])} au ${fmtDate(days[days.length - 1])} (${days.length} jours)`)
+      ? (isAr ? `كل يوم من ${fmtDate(days[0])} إلى ${fmtDate(days[days.length - 1])}` : `chaque jour, du ${fmtDate(days[0])} au ${fmtDate(days[days.length - 1])}`)
       : period === 'day' ? (isAr ? `يوم ${fmtDate(day)}` : `le ${fmtDate(day)}`)
       : (isAr ? 'مرة واحدة لكامل الزيارة' : 'une fois, sur tout le séjour');
     if (kind === 'per_person') {
@@ -448,7 +448,7 @@ export default function CheikhZikrConfigPage() {
               <div>
                 <p className={lbl}>{isAr ? 'على أي مدة؟' : 'Sur quelle période ?'}</p>
                 <Choice value={period} onChange={(v) => setPeriod(v)} options={[
-                  { v: 'daily', title: isAr ? `كل يوم من الزيارة (${days.length} أيام)` : `Chaque jour du séjour (${days.length} jours)` },
+                  { v: 'daily', title: isAr ? 'كل يوم من الزيارة' : 'Chaque jour du séjour' },
                   { v: 'stay', title: isAr ? 'مرة واحدة لكامل الزيارة' : 'Une fois, sur tout le séjour' },
                   { v: 'day', title: isAr ? 'يوم واحد فقط' : 'Un seul jour' },
                 ]} />
@@ -488,14 +488,14 @@ export default function CheikhZikrConfigPage() {
               {!prayerMode && (
                 <div><label className={lbl}>{isAr ? 'الوقت المقترح (اختياري)' : 'Moment conseillé (optionnel)'}</label>
                   <select value={slot} onChange={(e) => setSlot(e.target.value as TimeSlot)} className={inp}>
-                    {Object.entries(t.slots).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
+                    {Object.entries(t.slots).filter(([k]) => k !== 'morning').map(([k, l]) => <option key={k} value={k}>{l}</option>)}
                   </select></div>
               )}
               {!(kind === 'per_person' && prayerMode) ? (
                 <div>
                   <label className={lbl}>{kind === 'per_person'
                     ? (period === 'daily' ? (isAr ? 'كم لكل شخص في اليوم؟' : 'Combien par personne et par jour ?') : period === 'day' ? (isAr ? 'كم لكل شخص في ذلك اليوم؟' : 'Combien par personne, ce jour-là ?') : (isAr ? 'كم لكل شخص لكامل الزيارة؟' : 'Combien par personne, pour tout le séjour ?'))
-                    : (period === 'daily' ? (isAr ? `الإجمالي للمجموعة (يُقسَّم على ${days.length} أيام)` : `Total pour le groupe (réparti sur les ${days.length} jours)`) : (isAr ? 'الإجمالي للمجموعة' : 'Total pour le groupe'))}</label>
+                    : (period === 'daily' ? (isAr ? 'الإجمالي للمجموعة (يُقسَّم على أيام الزيارة)' : 'Total pour le groupe (réparti sur les jours du séjour)') : (isAr ? 'الإجمالي للمجموعة' : 'Total pour le groupe'))}</label>
                   <input type="number" min={1} inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value)} className={`${inp} text-base font-bold tabular-nums`} />
                 </div>
               ) : (

@@ -86,8 +86,18 @@ export function splitDayGoal<S extends string>(
   return out;
 }
 
+/** « Avant Fajr » commence 3 heures avant l'heure de Fajr (à ajuster ici si besoin). */
+export const PREFAJR_MINUTES = 180;
+
+export function minusMinutes(hhmm: string, mins: number): string {
+  const [h, m] = hhmm.split(':').map(Number);
+  const total = (((h * 60 + m - mins) % 1440) + 1440) % 1440;
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+}
+
 /** Heure de début d'un créneau un jour donné (heure de Fès, « HH:MM »). */
 export function slotStart(slot: string, pt: Record<string, string>): string {
+  if (slot === 'prefajr') return pt.fajr ? minusMinutes(pt.fajr, PREFAJR_MINUTES) : '05:00';
   if (slot === 'morning') return pt.sunrise ?? '07:00';
   if (slot === 'night') return '22:30';
   return pt[slot] ?? '23:59';

@@ -20,6 +20,7 @@ export const dictionary = {
     navProfile: 'Profil',
     navAdmin: 'Gestionnaire',
     slots: {
+      prefajr: 'Avant Fajr',
       morning: 'Matin',
       fajr: 'Après Fajr',
       dhuhr: 'Après Dhuhr',
@@ -47,6 +48,7 @@ export const dictionary = {
     navProfile: 'حسابي',
     navAdmin: 'المسؤول',
     slots: {
+      prefajr: 'قبل الفجر',
       morning: 'الصباح',
       fajr: 'بعد الفجر',
       dhuhr: 'بعد الظهر',

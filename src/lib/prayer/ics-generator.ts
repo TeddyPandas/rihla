@@ -1,7 +1,9 @@
 import { getFesPrayerTimes } from './fes-schedule';
+import { minusMinutes, PREFAJR_MINUTES } from '@/lib/slots';
 
 export interface ReminderPreferences {
-  morning: boolean;
+  prefajr: boolean;
+  morning?: boolean;
   fajr: boolean;
   dhuhr: boolean;
   asr: boolean;
@@ -42,7 +44,7 @@ export function generateFesZikrRemindersIcs(
     const pt = getFesPrayerTimes(dateStr);
 
     const slots: { enabled: boolean; key: string; baseTime: string; titleFr: string; titleAr: string }[] = [
-      { enabled: prefs.morning, key: 'morning', baseTime: pt.sunrise, titleFr: 'Zikr du Matin (Fès)', titleAr: 'أذكار الصباح (فاس)' },
+      { enabled: prefs.prefajr !== false, key: 'prefajr', baseTime: minusMinutes(pt.fajr, PREFAJR_MINUTES), titleFr: 'Zikr avant Fajr (Fès)', titleAr: 'أذكار قبل الفجر (فاس)' },
       { enabled: prefs.fajr, key: 'fajr', baseTime: pt.fajr, titleFr: 'Zikr après Fajr (Fès)', titleAr: 'أذكار بعد الفجر (فاس)' },
       { enabled: prefs.dhuhr, key: 'dhuhr', baseTime: pt.dhuhr, titleFr: 'Zikr après Dhuhr (Fès)', titleAr: 'أذكار بعد الظهر (فاس)' },
       { enabled: prefs.asr, key: 'asr', baseTime: pt.asr, titleFr: 'Zikr après Asr (Fès)', titleAr: 'أذكار بعد العصر (فاس)' },

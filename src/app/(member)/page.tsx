@@ -13,7 +13,7 @@ import {
 import { announceSaved, showToast } from '@/lib/ui/toast';
 import { syncLog } from '@/lib/offline/sync-state';
 import { getFesPrayerTimes } from '@/lib/prayer/fes-schedule';
-import { goalParts, splitDayGoal, eligibleSlots, type ReceivedPart } from '@/lib/slots';
+import { goalParts, splitDayGoal, eligibleSlots, minusMinutes, PREFAJR_MINUTES, type ReceivedPart } from '@/lib/slots';
 import { useFesClock } from '@/lib/prayer/use-fes-clock';
 import { useAppShell } from '@/components/providers/app-shell-provider';
 import { CounterSheet } from '@/components/member/counter-sheet';
@@ -40,9 +40,10 @@ interface CardView {
   extra?: boolean;
 }
 
-const PRAYER_IDX: Record<string, number> = { morning: 0, fajr: 1, dhuhr: 2, asr: 3, maghrib: 4, isha: 5, night: 6 };
+const PRAYER_IDX: Record<string, number> = { prefajr: 0, morning: 0, fajr: 1, dhuhr: 2, asr: 3, maghrib: 4, isha: 5, night: 6 };
 
 const SLOT_ORDER: TimeSlot[] = [
+  'prefajr',
   'morning',
   'fajr',
   'dhuhr',
@@ -410,6 +411,8 @@ export default function MemberProgramPage() {
       const tm = (prayerTimes as unknown as Record<string, string>)[sl];
       if (tm && now >= tm) cur = sl;
     }
+    // Avant la première prière du jour : « Avant Fajr » est en cours dès 3 h avant Fajr.
+    if (cur === null && prayerTimes.fajr && now >= minusMinutes(prayerTimes.fajr, PREFAJR_MINUTES)) cur = 'prefajr';
     return cur;
   }, [selectedDate, fesToday, fesTime, prayerTimes]);
   // Ordre d'affichage : Maintenant → Dans la journée → En retard → Plus tard → créneaux entièrement faits.

@@ -6,10 +6,10 @@ import { useAppShell } from '@/components/providers/app-shell-provider';
 
 export type SlotPlan = { slot: TimeSlot; qty: number }[];
 
-// Seulement les 5 prières (Matin et Nuit restent possibles en « Moment conseillé » d'un zikr sans plan).
-const PLAN_SLOTS: TimeSlot[] = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
+// « Avant Fajr » et les 5 prières (Matin et Nuit restent possibles en « Moment conseillé » d'un zikr sans plan).
+const PLAN_SLOTS: TimeSlot[] = ['prefajr', 'fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 // Un ancien plan qui contient Matin ou Nuit les garde tant qu'on ne les décoche pas.
-const ALL_SLOTS: TimeSlot[] = ['morning', 'fajr', 'dhuhr', 'asr', 'maghrib', 'isha', 'night'];
+const ALL_SLOTS: TimeSlot[] = ['prefajr', 'morning', 'fajr', 'dhuhr', 'asr', 'maghrib', 'isha', 'night'];
 const PRAYERS: TimeSlot[] = ['fajr', 'dhuhr', 'asr', 'maghrib', 'isha'];
 
 interface Props {
