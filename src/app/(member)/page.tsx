@@ -411,7 +411,7 @@ export default function MemberProgramPage() {
       const tm = (prayerTimes as unknown as Record<string, string>)[sl];
       if (tm && now >= tm) cur = sl;
     }
-    // Avant la première prière du jour : « Avant Fajr » est en cours dès 30 min avant Fajr.
+    // Avant la première prière du jour : « Avant Fajr » est en cours dès 3 h avant Fajr.
     if (cur === null && prayerTimes.fajr && now >= minusMinutes(prayerTimes.fajr, PREFAJR_MINUTES)) cur = 'prefajr';
     return cur;
   }, [selectedDate, fesToday, fesTime, prayerTimes]);

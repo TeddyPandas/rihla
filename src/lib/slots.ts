@@ -86,8 +86,8 @@ export function splitDayGoal<S extends string>(
   return out;
 }
 
-/** « Avant Fajr » commence 30 minutes avant l'heure de Fajr. */
-export const PREFAJR_MINUTES = 30;
+/** « Avant Fajr » commence 3 heures avant l'heure de Fajr (à ajuster ici si besoin). */
+export const PREFAJR_MINUTES = 180;
 
 export function minusMinutes(hhmm: string, mins: number): string {
   const [h, m] = hhmm.split(':').map(Number);
