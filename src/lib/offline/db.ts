@@ -70,6 +70,8 @@ export interface LocalQuranSettings {
   ziyaraId: string;
   enabled: boolean;
   cycleDays: number;
+  /** Début du Coran (vide = premier jour du voyage). */
+  startDate?: string | null;
   selfPick: boolean;
   maxSelfPick: number;
 }

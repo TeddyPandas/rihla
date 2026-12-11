@@ -9,7 +9,7 @@ import { pushConfigured, sendToMembers, type PushPayload } from '@/lib/push/send
 // Appelé par le gestionnaire juste après son action, et toutes les 5 minutes par la base (filet de sécurité).
 // Les rappels et les messages ont déjà leur propre envoi : ils ne passent pas par ici.
 
-const TYPES_DAY = ['goal_assigned', 'redistribution_received', 'quran'];
+const TYPES_DAY = ['goal_assigned', 'redistribution_received', 'quran', 'names'];
 const TYPE_NIGHT_HELD = 'carried_over'; // créés à minuit : envoyés à partir de 7 h (heure de Fès)
 const WINDOW_HOURS = 12;
 
@@ -67,7 +67,7 @@ export async function POST(request: Request) {
     const items: { memberId: string; payload: PushPayload }[] = [];
     for (const [memberId, list] of byMember) {
       const ar = isAr.get(memberId) ?? false;
-      const url = list.every((n) => n.type === 'quran') ? '/coran' : list.length === 1 ? '/' : '/notifications';
+      const url = list.every((n) => n.type === 'names') ? '/coran?tab=noms' : list.every((n) => n.type === 'quran' || n.type === 'names') ? '/coran' : list.length === 1 ? '/' : '/notifications';
       const payload: PushPayload =
         list.length === 1
           ? {

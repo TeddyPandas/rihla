@@ -410,6 +410,7 @@ export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
               ziyaraId,
               enabled: quranSetRes.data.enabled,
               cycleDays: quranSetRes.data.cycle_days,
+              startDate: quranSetRes.data.start_date ?? null,
               selfPick: quranSetRes.data.self_pick,
               maxSelfPick: quranSetRes.data.max_self_pick,
             });

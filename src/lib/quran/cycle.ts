@@ -1,5 +1,11 @@
 // Calcul des périodes (cycles) de lecture du Coran : un Coran entier (30 juz) par période.
 
+/** Premier jour du Coran : la date réglée par le gestionnaire si elle est dans le séjour, sinon le premier jour du voyage. */
+export function quranStartDate(tripStart: string, tripEnd: string, setting?: string | null): string {
+  if (setting && setting >= tripStart && setting <= tripEnd) return setting;
+  return tripStart;
+}
+
 export function daysBetween(a: string, b: string): number {
   const da = Date.UTC(+a.slice(0, 4), +a.slice(5, 7) - 1, +a.slice(8, 10));
   const db = Date.UTC(+b.slice(0, 4), +b.slice(5, 7) - 1, +b.slice(8, 10));

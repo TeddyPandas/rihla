@@ -25,11 +25,17 @@ export default function MemberCommonPotPage() {
   const [qtyInput, setQtyInput] = useState('');
   const [submitting, setSubmitting] = useState(false);
 
-  const fesDate = useMemo(() => {
+  // Date de la saisie : aujourd'hui à Fès, bornée aux dates du voyage du profil (et non à des dates écrites en dur).
+  // Calculée au moment d'enregistrer : l'application peut rester ouverte après minuit.
+  const fesDateNow = () => {
     const today = getFesTodayDate();
-    if (today >= '2026-12-19' && today <= '2026-12-27') return today;
-    return '2026-12-19';
-  }, []);
+    const start = profile?.startDate;
+    const end = profile?.endDate;
+    if (!start || !end) return today;
+    if (today < start) return start;
+    if (today > end) return end;
+    return today;
+  };
 
   const potCards = useMemo(() => {
     return zikrDefs
@@ -69,7 +75,7 @@ export default function MemberCommonPotPage() {
       const saved = await recordZikrEntryOfflineFirst({
         ziyaraId: profile.ziyaraId,
         zikrId: selectedZikr.id,
-        entryDate: fesDate,
+        entryDate: fesDateNow(),
         quantity: qty,
         source: 'pot',
       });

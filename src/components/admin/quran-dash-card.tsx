@@ -4,7 +4,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { createClient } from '@/lib/supabase/client';
 import { getManagedZiyara } from '@/lib/ziyara/current';
-import { currentCycle, cycleRange } from '@/lib/quran/cycle';
+import { currentCycle, cycleRange, quranStartDate } from '@/lib/quran/cycle';
 import { getFesTodayDate } from '@/lib/prayer/fes-schedule';
 
 /** Résumé Coran pour le tableau de bord : période en cours, juz terminés, juz en retard. */
@@ -15,16 +15,17 @@ export function QuranDashCard({ isAr }: { isAr: boolean }) {
       const sb = createClient();
       const z = await getManagedZiyara(sb);
       if (!z) return;
-      const q = await sb.from('quran_settings').select('enabled, cycle_days').eq('ziyara_id', z.id).maybeSingle();
+      const q = await sb.from('quran_settings').select('enabled, cycle_days, start_date').eq('ziyara_id', z.id).maybeSingle();
       if (!q.data?.enabled) return;
       const cd = Number(q.data.cycle_days);
       const today = getFesTodayDate();
-      const c = currentCycle(z.start_date, z.end_date, cd, today);
+      const qs = quranStartDate(z.start_date, z.end_date, q.data.start_date as string | null);
+      const c = currentCycle(qs, z.end_date, cd, today);
       const { data } = await sb.from('quran_juz').select('cycle, member_id, done_at').eq('ziyara_id', z.id).limit(5000);
       const rows = data ?? [];
       const cur = rows.filter((r) => r.cycle === c);
-      const late = rows.filter((r) => r.member_id && !r.done_at && cycleRange(z.start_date, z.end_date, cd, r.cycle).to < today).length;
-      const r = cycleRange(z.start_date, z.end_date, cd, c);
+      const late = rows.filter((r) => r.member_id && !r.done_at && cycleRange(qs, z.end_date, cd, r.cycle).to < today).length;
+      const r = cycleRange(qs, z.end_date, cd, c);
       setS({ cycle: c, done: cur.filter((x) => x.done_at).length, assigned: cur.filter((x) => x.member_id).length, late, from: r.from, to: r.to });
     })();
   }, []);

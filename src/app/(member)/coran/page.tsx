@@ -7,15 +7,17 @@ import { offlineDb } from '@/lib/offline/db';
 import { flushOutboxAndPull, setQuranDoneOfflineFirst } from '@/lib/offline/sync-engine';
 import { announceSaved, showToast } from '@/lib/ui/toast';
 import { createClient } from '@/lib/supabase/client';
-import { currentCycle, cycleCount, cycleRange } from '@/lib/quran/cycle';
+import { currentCycle, cycleCount, cycleRange, quranStartDate } from '@/lib/quran/cycle';
 import { Celebrate, type Celebration } from '@/components/member/celebrate';
 import { useAppShell } from '@/components/providers/app-shell-provider';
 import { useFesClock } from '@/lib/prayer/use-fes-clock';
+import { NamesTab } from '@/components/member/names-tab';
+import { useBadgeCounts } from '@/lib/badges/use-badges';
 
 interface JuzState { juz: number; status: 'free' | 'mine' | 'taken'; done: boolean }
 interface Progress { cycle: number; assigned: number; done: number }
 
-export default function MemberQuranPage() {
+function JuzView() {
   const { lang, isOnline } = useAppShell();
   const isAr = lang === 'ar';
   const nf = (n: number) => n.toLocaleString(isAr ? 'ar-u-nu-latn' : 'fr-FR');
@@ -25,8 +27,9 @@ export default function MemberQuranPage() {
   const settings = useLiveQuery(() => offlineDb.quranSettings.toCollection().first(), []);
   const mine = useLiveQuery(() => offlineDb.quranJuz.toArray(), []) ?? [];
 
-  const startDate = profile?.startDate || '2026-12-19';
   const endDate = profile?.endDate || '2026-12-27';
+  // Les périodes partent du début du Coran réglé par le gestionnaire (sinon du premier jour du voyage).
+  const startDate = quranStartDate(profile?.startDate || '2026-12-18', endDate, settings?.startDate);
   const cycleDays = settings?.cycleDays ?? 2;
   const total = cycleCount(startDate, endDate, cycleDays);
   const { today } = useFesClock(60000);
@@ -71,6 +74,17 @@ export default function MemberQuranPage() {
     } catch {}
   }, []);
   useEffect(() => { void refreshOnline(); }, [refreshOnline, isOnline]);
+  // La grille suit en direct les attributions du gestionnaire (sinon un juz déjà attribué paraît libre jusqu'au rechargement).
+  useEffect(() => {
+    if (!profile?.ziyaraId) return;
+    const sb = createClient();
+    const ch = sb.channel(`quran-grid-${profile.ziyaraId}`)
+      .on('postgres_changes', { event: '*', schema: 'public', table: 'quran_juz' }, () => { void refreshOnline(); void flushOutboxAndPull(profile.ziyaraId); })
+      .subscribe();
+    const onVisible = () => { if (document.visibilityState === 'visible') void refreshOnline(); };
+    document.addEventListener('visibilitychange', onVisible);
+    return () => { document.removeEventListener('visibilitychange', onVisible); void sb.removeChannel(ch); };
+  }, [profile?.ziyaraId, refreshOnline]);
 
   const [savingJuz, setSavingJuz] = useState<string | null>(null);
   async function toggleDone(rowId: string, juz: number, done: boolean) {
@@ -227,6 +241,47 @@ export default function MemberQuranPage() {
         </section>
       )}
       <Celebrate c={celebrate} isAr={isAr} onClose={() => setCelebrate(null)} />
+    </div>
+  );
+}
+
+type Tab = 'juz' | 'noms';
+
+/** Partie Coran : deux onglets, les juz et les noms à prier. */
+export default function MemberQuranPage() {
+  const { lang, isOnline } = useAppShell();
+  const isAr = lang === 'ar';
+  const profile = useLiveQuery(async () => (await offlineDb.profile.toCollection().first()) ?? null, []);
+  const { names: namesBadge } = useBadgeCounts();
+  const [tab, setTab] = useState<Tab>('juz');
+  // Lien depuis une notification : /coran?tab=noms
+  useEffect(() => {
+    try { if (new URLSearchParams(window.location.search).get('tab') === 'noms') setTab('noms'); } catch {}
+  }, []);
+
+  const tabBtn = (active: boolean) => `relative flex-1 min-w-0 h-12 px-1 leading-tight rounded-xl text-sm font-semibold border-[1.5px] ${active ? 'bg-[var(--accent-primary)] text-[var(--text-on-accent)] border-[var(--accent-primary)]' : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)]'}`;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex gap-2" role="tablist">
+        <button type="button" role="tab" aria-selected={tab === 'juz'} onClick={() => setTab('juz')} className={tabBtn(tab === 'juz')}>{isAr ? 'الأجزاء' : 'Juz'}</button>
+        <button type="button" role="tab" aria-selected={tab === 'noms'} onClick={() => setTab('noms')} className={tabBtn(tab === 'noms')}>
+          {isAr ? 'الأسماء' : 'Noms'}
+          {namesBadge > 0 && tab !== 'noms' && (
+            <span className="absolute -top-1.5 -end-1.5 min-w-5 h-5 px-1 rounded-full bg-[var(--status-late)] text-white text-[11px] font-bold flex items-center justify-center tabular-nums" aria-label={isAr ? 'جديد' : `${namesBadge} nouveau(x)`}>{namesBadge}</span>
+          )}
+        </button>
+      </div>
+      {tab === 'juz' ? (
+        <JuzView />
+      ) : profile ? (
+        <div className="pb-6">
+          <h1 className="text-2xl font-bold mb-4">{isAr ? 'أسماء للدعاء' : 'Noms pour qui prier'}</h1>
+          <NamesTab ziyaraId={profile.ziyaraId} memberId={profile.memberId} isAr={isAr} isOnline={isOnline} />
+        </div>
+      ) : (
+        <div role="status" className="py-16 text-center text-base text-[var(--text-secondary)]">{isAr ? 'جارٍ التحميل…' : 'Chargement…'}</div>
+      )}
     </div>
   );
 }
