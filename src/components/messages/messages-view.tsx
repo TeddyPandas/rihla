@@ -27,6 +27,7 @@ export function MessagesView({ ziyaraId, isManager, isAr, myMemberId }: { ziyara
   const [tq, setTq] = useState('');
   const [onlyUnread, setOnlyUnread] = useState(false);
   const [managers, setManagers] = useState<Manager[]>([]);
+  const [otherManagers, setOtherManagers] = useState<Manager[]>([]);
   const [members, setMembers] = useState<{ id: string; name: string }[]>([]);
   const [pick, setPick] = useState('');
   const [open, setOpen] = useState<string | null>(null);
@@ -46,6 +47,8 @@ export function MessagesView({ ziyaraId, isManager, isAr, myMemberId }: { ziyara
     if (isManager) {
       const mm = await s.rpc('message_members', { p_ziyara_id: ziyaraId });
       setMembers((mm.data ?? []) as { id: string; name: string }[]);
+      const og = await s.rpc('message_managers', { p_ziyara_id: ziyaraId });
+      setOtherManagers((og.data ?? []) as Manager[]);
     } else {
       const mg = await s.rpc('message_managers', { p_ziyara_id: ziyaraId });
       setManagers((mg.data ?? []) as Manager[]);
@@ -243,11 +246,11 @@ export function MessagesView({ ziyaraId, isManager, isAr, myMemberId }: { ziyara
           </div>
         </section>
       )}
-      {isManager && managers.length > 0 && (
+      {isManager && otherManagers.length > 0 && (
         <section className={`${card} space-y-2`}>
           <h2 className="font-bold">{isAr ? 'اكتب إلى مسؤول' : 'Écrire à un gestionnaire'}</h2>
           <div className="flex flex-wrap gap-2">
-            {managers.map((m) => <button key={m.id} type="button" onClick={() => startThread(m.id)} className="h-12 px-4 rounded-xl border-[1.5px] border-[var(--accent-primary)] text-[var(--accent-primary)] font-semibold">{m.name}</button>)}
+            {otherManagers.map((m) => <button key={m.id} type="button" onClick={() => startThread(m.id)} className="h-12 px-4 rounded-xl border-[1.5px] border-[var(--accent-primary)] text-[var(--accent-primary)] font-semibold">{m.name}</button>)}
           </div>
         </section>
       )}
