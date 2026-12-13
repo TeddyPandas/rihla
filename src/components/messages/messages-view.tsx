@@ -176,7 +176,10 @@ export function MessagesView({ ziyaraId, isManager, isAr, myMemberId }: { ziyara
   }
 
   // L'autre personne de la conversation (un gestionnaire peut aussi écrire à un autre gestionnaire).
-  const otherName = (t: Thread) => (isManager && t.member_id !== myMemberId ? t.member_name : t.manager_name);
+  const otherName = (t: Thread) =>
+    myMemberId && t.member_id === myMemberId ? t.manager_name
+    : myMemberId && t.manager_id === myMemberId ? t.member_name
+    : (isManager ? t.member_name : t.manager_name);
   const card = 'rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4';
   const cur = threads.find((t) => t.id === open);
   const hhmm = (iso: string) => new Date(iso).toLocaleString(isAr ? 'ar-u-nu-latn' : 'fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
