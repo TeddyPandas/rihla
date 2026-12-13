@@ -143,6 +143,9 @@ export function MessagesView({ ziyaraId, isManager, isAr, myMemberId }: { ziyara
   }
 
   async function startThread(managerId: string) {
+    // Entre deux gestionnaires : on rouvre la conversation existante, quel que soit celui qui l'a ouverte.
+    const existing = isManager ? threads.find((t) => (t.member_id === myMemberId && t.manager_id === managerId) || (t.member_id === managerId && t.manager_id === myMemberId)) : undefined;
+    if (existing) { setOpen(existing.id); return; }
     const { data, error } = await createClient().rpc('message_open_thread', { p_ziyara_id: ziyaraId, p_manager_id: managerId });
     if (error) return setErr(error.message);
     await loadThreads();
@@ -169,6 +172,8 @@ export function MessagesView({ ziyaraId, isManager, isAr, myMemberId }: { ziyara
     void data;
   }
 
+  // L'autre personne de la conversation (un gestionnaire peut aussi écrire à un autre gestionnaire).
+  const otherName = (t: Thread) => (isManager && t.member_id !== myMemberId ? t.member_name : t.manager_name);
   const card = 'rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-4';
   const cur = threads.find((t) => t.id === open);
   const hhmm = (iso: string) => new Date(iso).toLocaleString(isAr ? 'ar-u-nu-latn' : 'fr-FR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' });
@@ -181,7 +186,7 @@ export function MessagesView({ ziyaraId, isManager, isAr, myMemberId }: { ziyara
         <div className="flex items-center gap-3">
           <button type="button" onClick={() => { setOpen(null); void loadThreads(); }} className="h-12 w-12 rounded-xl border-[1.5px] border-[var(--border-subtle)]" aria-label={isAr ? 'رجوع' : 'Retour'}>‹</button>
           <div className="min-w-0">
-            <div className="font-bold truncate">{isManager ? cur.member_name : cur.manager_name}</div>
+            <div className="font-bold truncate">{otherName(cur)}</div>
             {isManager && !cur.mine && <div className="text-xs text-[var(--accent-gold-text)]">{isAr ? `إشراف · المسؤول: ${cur.manager_name}` : `Supervision · géré par ${cur.manager_name}`}</div>}
           </div>
         </div>
@@ -238,6 +243,14 @@ export function MessagesView({ ziyaraId, isManager, isAr, myMemberId }: { ziyara
           </div>
         </section>
       )}
+      {isManager && managers.length > 0 && (
+        <section className={`${card} space-y-2`}>
+          <h2 className="font-bold">{isAr ? 'اكتب إلى مسؤول' : 'Écrire à un gestionnaire'}</h2>
+          <div className="flex flex-wrap gap-2">
+            {managers.map((m) => <button key={m.id} type="button" onClick={() => startThread(m.id)} className="h-12 px-4 rounded-xl border-[1.5px] border-[var(--accent-primary)] text-[var(--accent-primary)] font-semibold">{m.name}</button>)}
+          </div>
+        </section>
+      )}
       {!isManager && (
         <section data-tour="msg-new" className={`${card} space-y-2`}>
           <h2 className="font-bold">{isAr ? 'اكتب إلى مسؤول' : 'Écrire à un gestionnaire'}</h2>
@@ -260,12 +273,12 @@ export function MessagesView({ ziyaraId, isManager, isAr, myMemberId }: { ziyara
         {threads.length === 0 ? (
           <div className={`${card} text-[var(--text-secondary)]`}>{isAr ? 'لا محادثات.' : 'Aucune conversation.'}</div>
         ) : [...threads]
-            .filter((t) => (!onlyUnread || t.unread > 0) && (!tq.trim() || (isManager ? t.member_name : t.manager_name).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(tq.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''))))
+            .filter((t) => (!onlyUnread || t.unread > 0) && (!tq.trim() || otherName(t).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').includes(tq.trim().toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, ''))))
             .sort((a, b) => (b.unread > 0 ? 1 : 0) - (a.unread > 0 ? 1 : 0) || (b.last_at ?? '').localeCompare(a.last_at ?? ''))
             .map((t) => (
           <button key={t.id} type="button" onClick={() => setOpen(t.id)} className={`${card} w-full text-start flex items-center gap-3`}>
             <div className="min-w-0 flex-1">
-              <div className="font-bold truncate">{isManager ? t.member_name : t.manager_name}{isManager && !t.mine ? <span className="ms-2 text-xs font-semibold text-[var(--accent-gold-text)] inline-flex items-center gap-1"><Eye size={13} aria-hidden="true" />{t.manager_name}</span> : null}</div>
+              <div className="font-bold truncate">{otherName(t)}{isManager && !t.mine ? <span className="ms-2 text-xs font-semibold text-[var(--accent-gold-text)] inline-flex items-center gap-1"><Eye size={13} aria-hidden="true" />{t.manager_name}</span> : null}</div>
               <div className="text-sm text-[var(--text-secondary)] truncate">{preview(t)}</div>
             </div>
             {t.unread > 0 && <span className="min-w-6 h-6 px-1.5 rounded-full bg-[var(--status-late)] text-white text-xs font-bold flex items-center justify-center tabular-nums">{t.unread}</span>}
