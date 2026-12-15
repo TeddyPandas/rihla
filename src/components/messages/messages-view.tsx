@@ -7,7 +7,7 @@ import { compressImage } from '@/lib/image-compress';
 import { createClient } from '@/lib/supabase/client';
 
 interface Thread { id: string; member_id: string; member_name: string; manager_id: string; manager_name: string; last_at: string; last_kind: string | null; last_body: string | null; unread: number; mine: boolean }
-interface Msg { id: string; sender_id: string | null; kind: 'text' | 'image' | 'audio' | 'system'; body: string | null; media_path: string | null; duration_s: number | null; created_at: string }
+interface Msg { id: string; sender_id: string | null; kind: 'text' | 'image' | 'audio' | 'system'; body: string | null; media_path: string | null; duration_s: number | null; created_at: string; edited_at: string | null; deleted_at: string | null }
 interface Manager { id: string; name: string; is_principal: boolean }
 
 function Media({ path, kind }: { path: string; kind: 'image' | 'audio' }) {
@@ -39,6 +39,8 @@ export function MessagesView({ ziyaraId, isManager, isAr, myMemberId }: { ziyara
   const fileRef = useRef<HTMLInputElement>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const [forwardTo, setForwardTo] = useState('');
+  const [editing, setEditing] = useState<string | null>(null);
+  const [editText, setEditText] = useState('');
 
   const loadThreads = useCallback(async () => {
     const s = createClient();
@@ -175,6 +177,26 @@ export function MessagesView({ ziyaraId, isManager, isAr, myMemberId }: { ziyara
     void data;
   }
 
+  function startEdit(m: Msg) { setEditing(m.id); setEditText(m.body ?? ''); }
+
+  async function saveEdit() {
+    if (!editing || !open) return;
+    const { error } = await createClient().rpc('message_edit', { p_message: editing, p_body: editText });
+    if (error) return setErr(error.message);
+    setEditing(null); setEditText('');
+    await loadMsgs(open);
+    void loadThreads();
+  }
+
+  async function del(id: string) {
+    if (!open) return;
+    if (!await confirmSheet(isAr ? 'حذف هذه الرسالة ؟' : 'Supprimer ce message ?')) return;
+    const { error } = await createClient().rpc('message_delete', { p_message: id });
+    if (error) return setErr(error.message);
+    await loadMsgs(open);
+    void loadThreads();
+  }
+
   // L'autre personne de la conversation (un gestionnaire peut aussi écrire à un autre gestionnaire).
   const otherName = (t: Thread) =>
     myMemberId && t.member_id === myMemberId ? t.manager_name
@@ -199,18 +221,44 @@ export function MessagesView({ ziyaraId, isManager, isAr, myMemberId }: { ziyara
         {err && <div role="alert" className="p-3 rounded-xl text-sm font-semibold bg-[var(--status-late-soft)] text-[var(--status-late)]">{err}</div>}
         <div className={`${card} space-y-2 max-h-[55vh] overflow-y-auto`}>
           {msgs.length === 0 && <p className="text-sm text-[var(--text-secondary)]">{isAr ? 'لا رسائل بعد.' : 'Aucun message pour le moment.'}</p>}
-          {msgs.map((m) => m.kind === 'system' ? (
-            <div key={m.id} className="text-center text-xs text-[var(--text-secondary)] py-1">{m.body}</div>
-          ) : (
-            <div key={m.id} className={`flex ${m.sender_id === myMemberId ? 'justify-end' : 'justify-start'}`}>
-              <div className={`max-w-[85%] rounded-2xl px-3.5 py-2 space-y-1 ${m.sender_id === myMemberId ? 'bg-[var(--accent-primary)] text-[var(--text-on-accent)]' : 'bg-[var(--bg-surface)]'}`}>
-                {m.kind === 'text' && <div className="whitespace-pre-wrap break-words">{m.body}</div>}
-                {m.kind === 'image' && m.media_path && <Media path={m.media_path} kind="image" />}
-                {m.kind === 'audio' && m.media_path && <Media path={m.media_path} kind="audio" />}
-                <div className="text-[11px] opacity-70 tabular-nums">{hhmm(m.created_at)}</div>
+          {msgs.map((m) => {
+            if (m.kind === 'system') return <div key={m.id} className="text-center text-xs text-[var(--text-secondary)] py-1">{m.body}</div>;
+            const mine = m.sender_id === myMemberId;
+            const isEditing = editing === m.id;
+            return (
+              <div key={m.id} className={`flex ${mine ? 'justify-end' : 'justify-start'}`}>
+                <div className={`max-w-[85%] rounded-2xl px-3.5 py-2 space-y-1 ${mine ? 'bg-[var(--accent-primary)] text-[var(--text-on-accent)]' : 'bg-[var(--bg-surface)]'}`}>
+                  {m.deleted_at ? (
+                    <div className="italic opacity-70">{isAr ? 'تم حذف الرسالة' : 'Message supprimé'}</div>
+                  ) : isEditing ? (
+                    <div className="space-y-2 min-w-48">
+                      <textarea value={editText} onChange={(e) => setEditText(e.target.value)} rows={2} className="w-full px-2 py-1.5 rounded-lg border-[1.5px] border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-[var(--text-primary)] text-base" />
+                      <div className="flex gap-2 justify-end">
+                        <button type="button" onClick={() => { setEditing(null); setEditText(''); }} className="text-xs font-semibold opacity-80">{isAr ? 'إلغاء' : 'Annuler'}</button>
+                        <button type="button" disabled={!editText.trim()} onClick={saveEdit} className="text-xs font-semibold underline disabled:opacity-40">{isAr ? 'حفظ' : 'Enregistrer'}</button>
+                      </div>
+                    </div>
+                  ) : (
+                    <>
+                      {m.kind === 'text' && <div className="whitespace-pre-wrap break-words">{m.body}</div>}
+                      {m.kind === 'image' && m.media_path && <Media path={m.media_path} kind="image" />}
+                      {m.kind === 'audio' && m.media_path && <Media path={m.media_path} kind="audio" />}
+                    </>
+                  )}
+                  <div className="flex items-center gap-2 text-[11px] opacity-70 tabular-nums">
+                    <span>{hhmm(m.created_at)}</span>
+                    {m.edited_at && !m.deleted_at && <span className="italic">{isAr ? '(معدّلة)' : '(modifié)'}</span>}
+                    {mine && !m.deleted_at && !isEditing && (
+                      <span className="flex gap-2 ms-auto">
+                        {m.kind === 'text' && <button type="button" onClick={() => startEdit(m)} className="underline font-semibold">{isAr ? 'تعديل' : 'Modifier'}</button>}
+                        <button type="button" onClick={() => del(m.id)} className="underline font-semibold">{isAr ? 'حذف' : 'Supprimer'}</button>
+                      </span>
+                    )}
+                  </div>
+                </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
           <div ref={endRef} />
         </div>
         {canForward && (
@@ -226,7 +274,7 @@ export function MessagesView({ ziyaraId, isManager, isAr, myMemberId }: { ziyara
           <input ref={fileRef} type="file" accept="image/*" className="hidden" onChange={onPhoto} />
           <button type="button" disabled={busy} onClick={() => fileRef.current?.click()} className="h-12 w-12 shrink-0 rounded-xl border-[1.5px] border-[var(--border-subtle)] flex items-center justify-center" aria-label="Photo"><Camera size={22} aria-hidden="true" /></button>
           <button type="button" disabled={busy && !rec} onClick={toggleRec} className={`h-12 w-12 shrink-0 rounded-xl border-[1.5px] flex items-center justify-center ${rec ? 'bg-[var(--status-late)] text-white border-[var(--status-late)]' : 'border-[var(--border-subtle)]'}`} aria-label={rec ? 'Arrêter' : 'Vocal'}>{rec ? <Square size={18} fill="currentColor" aria-hidden="true" /> : <Mic size={22} aria-hidden="true" />}</button>
-          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} placeholder={isAr ? 'اكتب رسالة…' : 'Votre message…'} className="flex-1 min-w-0 min-h-12 max-h-32 px-3 py-3 rounded-xl border-[1.5px] border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-base" />
+          <textarea value={text} onChange={(e) => setText(e.target.value)} rows={1} placeholder={isAr ? 'اكتب رسالة…' : 'Votre message…'} className="flex-1 min-w-0 min-h-12 max-h-32 px-3 py-3 rounded-xl border-[1.5px] border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-base shadow-sm focus:outline-none focus:border-[var(--accent-primary)]" />
           <button type="button" disabled={busy || !text.trim()} onClick={() => send('text', text, null, null)} className="h-12 px-4 shrink-0 rounded-xl bg-[var(--accent-primary)] text-[var(--text-on-accent)] font-semibold disabled:opacity-40">{isAr ? 'إرسال' : 'Envoyer'}</button>
         </div>
         {rec && <div className="text-sm text-[var(--status-late)] font-semibold">● {isAr ? 'تسجيل… المس ■ للإرسال' : 'Enregistrement… touchez ■ pour envoyer'}</div>}
