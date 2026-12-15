@@ -80,6 +80,7 @@ export default function CheikhZikrConfigPage() {
   const [showNames, setShowNames] = useState<string | null>(null);
   const [addFor, setAddFor] = useState<string | null>(null);
   const [addSel, setAddSel] = useState<Set<string>>(new Set());
+  const [removeFor, setRemoveFor] = useState<string | null>(null);
 
   // Assistant : 1 Créer · 2 Quoi · 3 Comment · 4 Qui · 5 Résumé
   const [wiz, setWiz] = useState<number>(0); // 0 = fermé
@@ -94,6 +95,7 @@ export default function CheikhZikrConfigPage() {
   const [splitPrayers, setSplitPrayers] = useState<TimeSlot[]>([]); // réparti : prières en parts égales
   const [slot, setSlot] = useState<TimeSlot>('anytime');
   const [qty, setQty] = useState('');
+  const [perDayTotal, setPerDayTotal] = useState(false); // réparti + chaque jour : montant saisi = montant par jour (pas le total du séjour)
   const [carry, setCarry] = useState(true);
   const [who, setWho] = useState<Set<string>>(new Set());
   const [mq, setMq] = useState('');
@@ -232,6 +234,24 @@ export default function CheikhZikrConfigPage() {
     if (ziyara) kickPushDispatch(ziyara.id);
     await loadData();
   }
+  async function removeParticipant(a: AssignmentRow, memberId: string) {
+    const z = zikrs.find((x) => x.id === a.zikr_id);
+    const name = memberName(memberId);
+    const warn = a.kind === 'split'
+      ? (isAr ? `سيُعاد توزيع المجموع على باقي المشاركين.` : `Le total sera recalculé et partagé entre les participants restants.`)
+      : (isAr ? `سيُحذف فقط ما يخصه.` : `Seule sa part est retirée ; les autres ne changent pas.`);
+    const ok = await confirmSheet(
+      isAr ? `إخراج ${name} من تعيين «${zName(z)}»؟ ${warn}` : `Retirer ${name} de cette attribution de « ${zName(z)} » ? ${warn}`,
+      { confirmLabel: isAr ? 'إخراج' : 'Retirer', danger: true }
+    );
+    if (!ok) return;
+    const { error } = await createClient().rpc('remove_assignment_participant', { p_assignment_id: a.id, p_member_id: memberId });
+    if (error) return setMsg({ ok: false, text: error.message });
+    setMsg({ ok: true, text: isAr ? `تم إخراج ${name}.` : `${name} retiré(e) de l'attribution.` });
+    setRemoveFor(null);
+    if (ziyara) kickPushDispatch(ziyara.id);
+    await loadData();
+  }
 
   // ——— Assistant ———
   const chosen = zikrs.find((z) => z.id === zikrId) ?? null;
@@ -243,8 +263,12 @@ export default function CheikhZikrConfigPage() {
     : (splitPrayers.length ? PRAYERS.filter((p) => splitPrayers.includes(p)).map((p) => ({ slot: p, qty: 1 })) : null);
   const nWho = who.size;
   const cycles = period === 'daily' ? runDays.length : 1;
-  const preview = kind === 'split' && qtyNum > 0 && nWho > 0
-    ? previewDistribution({ total: qtyNum, mode: period, days: runDays, day, participants: nWho })
+  // Si « réparti » + « chaque jour » + l'option « ce montant chaque jour » est cochée : le montant saisi est le
+  // montant À PARTAGER CHAQUE JOUR (répété), pas le total du séjour. distribute_zikr (et son aperçu) attendent
+  // toujours un total pour tout le séjour, donc on le calcule ici : total = montant/jour × nombre de jours.
+  const splitTotal = kind === 'split' && period === 'daily' && perDayTotal ? qtyNum * cycles : qtyNum;
+  const preview = kind === 'split' && splitTotal > 0 && nWho > 0
+    ? previewDistribution({ total: splitTotal, mode: period, days: runDays, day, participants: nWho })
     : null;
 
   // Plan « parts égales » (réparti) ou nombres exacts (chacun) ?
@@ -265,7 +289,7 @@ export default function CheikhZikrConfigPage() {
     setZikrId(z?.id ?? '');
     if (z) loadZikrConfig(z);
     else { setKind('per_person'); setPeriod('daily'); setWithPrayers('no'); setPlan([]); setSplitPrayers([]); setSlot('anytime'); setCarry(true); }
-    setQty(''); setFromDay('');
+    setQty(''); setFromDay(''); setPerDayTotal(false);
     setWho(new Set(members.map((m) => m.id))); setMq('');
     setWiz(startAt);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -332,7 +356,7 @@ export default function CheikhZikrConfigPage() {
           p_slot_plan: period !== 'stay' ? effPlan : null, p_slot: prayerMode ? 'anytime' : slot, p_from: fromParam,
         })
       : await supabase.rpc('distribute_zikr', {
-          p_ziyara_id: ziyara.id, p_zikr_id: chosen.id, p_total: qtyNum, p_mode: period,
+          p_ziyara_id: ziyara.id, p_zikr_id: chosen.id, p_total: splitTotal, p_mode: period,
           p_day: period === 'day' ? day : null, p_member_ids: Array.from(who), p_slot: prayerMode ? 'anytime' : slot, p_from: fromParam,
         });
     setBusy(false);
@@ -362,9 +386,12 @@ export default function CheikhZikrConfigPage() {
         ? `كل واحد من ${nWho} أشخاص سيؤدي ${nf(qtyNum)} «${name}»${prayerTxt}، ${when}. مجموع المجموعة: ${nf(total)}.`
         : `${nWho === 1 ? 'La personne choisie fera' : `Chacune des ${nWho} personnes fera`} ${nf(qtyNum)} « ${name} »${prayerTxt}, ${when}. Total du groupe : ${nf(total)}.`;
     }
+    const dailyNote = (kind === 'split' && period === 'daily' && perDayTotal)
+      ? (isAr ? ` (أي ${nf(qtyNum)} كل يوم × ${cycles} يومًا)` : ` (soit ${nf(qtyNum)} chaque jour, répété sur ${cycles} jours)`)
+      : '';
     return isAr
-      ? `يُقسَّم إجمالي ${nf(qtyNum)} «${name}» بين ${nWho} أشخاص، ${when}${prayerTxt}. حصة كل واحد: ${nf(preview?.sharePerParticipant ?? 0)}${(preview?.surplusTotal ?? 0) > 0 ? ` · الباقي لك: ${nf(preview!.surplusTotal)}` : ''}.`
-      : `Un total de ${nf(qtyNum)} « ${name} » sera ${nWho === 1 ? 'confié à la personne choisie' : `réparti entre ${nWho} personnes`}, ${when}${prayerTxt}. Part de chacun : ${nf(preview?.sharePerParticipant ?? 0)}${(preview?.surplusTotal ?? 0) > 0 ? ` · reste pour vous : ${nf(preview!.surplusTotal)}` : ''}${period === 'daily' ? (carry ? '. Le non-fait sera reporté au lendemain' : '. Pas de report au lendemain') : ''}.`;
+      ? `يُقسَّم إجمالي ${nf(splitTotal)} «${name}»${dailyNote} بين ${nWho} أشخاص، ${when}${prayerTxt}. حصة كل واحد: ${nf(preview?.sharePerParticipant ?? 0)}${(preview?.surplusTotal ?? 0) > 0 ? ` · الباقي لك: ${nf(preview!.surplusTotal)}` : ''}.`
+      : `Un total de ${nf(splitTotal)} « ${name} »${dailyNote} sera ${nWho === 1 ? 'confié à la personne choisie' : `réparti entre ${nWho} personnes`}, ${when}${prayerTxt}. Part de chacun : ${nf(preview?.sharePerParticipant ?? 0)}${(preview?.surplusTotal ?? 0) > 0 ? ` · reste pour vous : ${nf(preview!.surplusTotal)}` : ''}${period === 'daily' ? (carry ? '. Le non-fait sera reporté au lendemain' : '. Pas de report au lendemain') : ''}.`;
   }
   const warnings: string[] = [];
   if (chosen && (chosen.total_target ?? 0) > 0) {
@@ -505,6 +532,14 @@ export default function CheikhZikrConfigPage() {
                     ? (period === 'daily' ? (isAr ? 'كم لكل شخص في اليوم؟' : 'Combien par personne et par jour ?') : period === 'day' ? (isAr ? 'كم لكل شخص في ذلك اليوم؟' : 'Combien par personne, ce jour-là ?') : (isAr ? 'كم لكل شخص لكامل الزيارة؟' : 'Combien par personne, pour tout le séjour ?'))
                     : (period === 'daily' ? (isAr ? 'الإجمالي للمجموعة (يُقسَّم على أيام الزيارة)' : 'Total pour le groupe (réparti sur les jours du séjour)') : (isAr ? 'الإجمالي للمجموعة' : 'Total pour le groupe'))}</label>
                   <input type="number" min={1} inputMode="numeric" value={qty} onChange={(e) => setQty(e.target.value)} className={`${inp} text-base font-bold tabular-nums`} />
+                  {kind === 'split' && period === 'daily' && (
+                    <div className="mt-3">
+                      <Choice value={perDayTotal ? 'perday' : 'whole'} onChange={(v) => setPerDayTotal(v === 'perday')} options={[
+                        { v: 'whole', title: isAr ? 'إجمالي لكل مدة الزيارة' : 'Montant pour tout le séjour', sub: isAr ? 'يُقسَّم مرة واحدة على كل الأيام' : 'divisé une seule fois entre les jours' },
+                        { v: 'perday', title: isAr ? 'هذا المبلغ كل يوم' : 'Ce montant, chaque jour', sub: isAr ? 'نفس المبلغ يُقسَّم على الجميع كل يوم' : 'le même montant est partagé entre tous, chaque jour' },
+                      ]} />
+                    </div>
+                  )}
                 </div>
               ) : (
                 <p className="text-sm">{isAr ? 'لكل شخص في اليوم:' : 'Par personne et par jour :'} <b className="tabular-nums">{nf(planDaily)}</b></p>
@@ -679,8 +714,11 @@ export default function CheikhZikrConfigPage() {
                       <button type="button" onClick={() => setShowNames(showNames === a.id ? null : a.id)} className="text-[var(--accent-primary)]">
                         {showNames === a.id ? (isAr ? 'إخفاء الأسماء' : 'Masquer les noms') : (isAr ? 'عرض الأسماء' : 'Voir les participants')}
                       </button>
-                      {canAct && a.kind === 'per_person' && notIn.length > 0 && (
-                        <button type="button" onClick={() => { setAddFor(addFor === a.id ? null : a.id); setAddSel(new Set()); }} className="text-[var(--accent-primary)]">{isAr ? '+ إضافة مشاركين' : '+ Ajouter des participants'}</button>
+                      {canAct && notIn.length > 0 && (
+                        <button type="button" onClick={() => { setAddFor(addFor === a.id ? null : a.id); setAddSel(new Set()); setRemoveFor(null); }} className="text-[var(--accent-primary)]">{isAr ? '+ إضافة مشاركين' : '+ Ajouter des participants'}</button>
+                      )}
+                      {canAct && a.member_ids.length > 1 && (
+                        <button type="button" onClick={() => { setRemoveFor(removeFor === a.id ? null : a.id); setAddFor(null); }} className="text-[var(--status-late)]">{isAr ? '− إخراج مشارك' : '− Retirer un participant'}</button>
                       )}
                       {canAct && <button type="button" onClick={() => void cancelAssignment(a)} className="text-[var(--status-late)]">{isAr ? 'إلغاء هذا التعيين' : 'Annuler cette attribution'}</button>}
                     </div>
@@ -698,6 +736,21 @@ export default function CheikhZikrConfigPage() {
                           ))}
                         </div>
                         <button type="button" disabled={addSel.size === 0} onClick={() => void addParticipants(a)} className={btnPrimary}>{isAr ? `إضافة (${addSel.size})` : `Ajouter (${addSel.size})`}</button>
+                      </div>
+                    )}
+                    {removeFor === a.id && (
+                      <div className="mt-2 rounded-xl border border-[var(--border-subtle)] bg-[var(--bg-canvas)] p-3 space-y-2">
+                        <p className="text-xs text-[var(--text-secondary)]">{a.kind === 'split'
+                          ? (isAr ? 'عند الإخراج، يُعاد حساب حصة كل من يبقى.' : 'Au retrait, la part de chacun des participants restants est recalculée.')
+                          : (isAr ? 'عند الإخراج، يُحذف ما يخصه فقط.' : 'Au retrait, seule sa part à lui est retirée.')}</p>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2 max-h-56 overflow-y-auto">
+                          {a.member_ids.map((mid) => (
+                            <div key={mid} className="flex items-center justify-between gap-2 min-h-11 px-3 rounded-xl border border-[var(--border-subtle)] text-sm">
+                              <span>{memberName(mid)}</span>
+                              <button type="button" onClick={() => void removeParticipant(a, mid)} className="text-xs font-semibold text-[var(--status-late)]">{isAr ? 'إخراج' : 'Retirer'}</button>
+                            </div>
+                          ))}
+                        </div>
                       </div>
                     )}
                   </li>
