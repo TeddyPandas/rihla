@@ -196,9 +196,10 @@ export function NamesAdmin({ ziyara, cycleDays, quranStart, isAr }: { ziyara: { 
             <span className="text-[var(--text-secondary)]">/ {totalCycles}</span>
           </label>
         )}
-        <details>
-          <summary className="cursor-pointer text-sm font-semibold min-h-11 flex items-center">
-            {isAr ? `المشاركون (${chosen?.size ?? 0} / ${members.length})` : `Personnes qui reçoivent des noms (${chosen?.size ?? 0} / ${members.length})`}
+        <details className="group">
+          <summary className="cursor-pointer text-sm font-semibold min-h-11 flex items-center gap-2 list-none [&::-webkit-details-marker]:hidden">
+            <span className="flex-1">{isAr ? `المشاركون (${chosen?.size ?? 0} / ${members.length})` : `Personnes qui reçoivent des noms (${chosen?.size ?? 0} / ${members.length})`}</span>
+            <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 transition-transform group-open:rotate-180"><path d="M6 9l6 6 6-6" /></svg>
           </summary>
           <button type="button" className="text-sm font-semibold text-[var(--accent-primary)] min-h-11" onClick={() => setChosen(allChosen ? new Set() : new Set(members.map((m) => m.id)))}>
             {allChosen ? (isAr ? 'إلغاء الكل' : 'Tout décocher') : (isAr ? 'تحديد الكل' : 'Tout cocher')}
@@ -235,11 +236,12 @@ export function NamesAdmin({ ziyara, cycleDays, quranStart, isAr }: { ziyara: { 
           <ul className="divide-y divide-[var(--border-subtle)]">
             {perMember.map(({ m, count, seen }) => (
               <li key={m.id} className="py-2">
-                <details>
-                  <summary className="cursor-pointer flex items-center gap-2 min-h-11 text-sm">
+                <details className="group">
+                  <summary className="cursor-pointer flex items-center gap-2 min-h-11 text-sm list-none [&::-webkit-details-marker]:hidden">
                     <span className="font-semibold flex-1 truncate">{m.full_name || m.phone_e164}</span>
                     <span className="tabular-nums">{count}</span>
                     <span className={`px-2 py-0.5 rounded-full text-xs font-semibold ${seen ? 'bg-[var(--status-ok-soft)] text-[var(--status-ok)]' : 'bg-[var(--accent-gold-soft)] text-[var(--accent-gold-text)]'}`}>{seen ? (isAr ? 'اطّلع ✓' : 'Vu ✓') : (isAr ? 'لم يطّلع' : 'Pas encore vu')}</span>
+                    <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className="shrink-0 transition-transform group-open:rotate-180"><path d="M6 9l6 6 6-6" /></svg>
                   </summary>
                   <ul className="ps-3 pt-1 text-sm space-y-1">
                     {assigns.filter((a) => a.member_id === m.id).map((a) => names.find((n) => n.id === a.name_id)?.full_name ?? '').sort((x, y) => x.localeCompare(y, 'fr')).map((nm) => <li key={nm}>{nm}</li>)}
