@@ -294,6 +294,11 @@ export async function flushOutboxAndPull(ziyaraId: string): Promise<boolean> {
       return false;
     }
 
+    // Marque la présence pour la vue du gestionnaire (Suivi), même quand il n'y avait aucune saisie
+    // personnelle à envoyer : sync_member_batch ne met à jour last_synced_at que dans ce dernier cas,
+    // ce qui laissait un gestionnaire connecté mais jamais « synchronisé » à ses propres yeux.
+    void supabase.from('group_members').update({ last_synced_at: new Date().toISOString() }).eq('id', memberId).then(() => {}, () => {});
+
     const [defsRes, goalsRes, entriesRes, summaryRes, quranRes, quranSetRes, receivedRes] = await withTimeout(
       Promise.all([
         supabase.from('zikr_definitions').select('*').eq('ziyara_id', ziyaraId).order('sort_order'),
