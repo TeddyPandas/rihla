@@ -94,12 +94,12 @@ export default function InformationsPage() {
       </div>
 
       {myRooms.length > 0 && (
-        <section className="space-y-2.5">
+        <section className={myRooms.length > 1 ? 'grid grid-cols-2 gap-2.5 items-stretch' : 'space-y-2.5'}>
           {myRooms.map((r) => (
-            <div key={r.hotel} className="rounded-2xl bg-[var(--hero-bg)] text-[var(--hero-text)] p-4 space-y-1">
-              <div className="text-xs font-semibold text-[var(--hero-accent)]">{isAr ? 'غرفتي' : 'Ma chambre'} · {r.hotel}</div>
-              <div className="text-3xl font-bold tabular-nums">{r.room_label}</div>
-              <div className="text-sm opacity-90">
+            <div key={r.hotel} className="rounded-2xl bg-[var(--hero-bg)] text-[var(--hero-text)] p-3 space-y-1 min-w-0">
+              <div className="text-xs font-semibold text-[var(--hero-accent)] leading-snug">{isAr ? 'غرفتي' : 'Ma chambre'} · {r.hotel}</div>
+              <div className="text-2xl font-bold tabular-nums">{r.room_label}</div>
+              <div className="text-xs opacity-90 leading-snug">
                 {r.roommates.length > 0
                   ? (isAr ? `مع: ${r.roommates.join('، ')}` : `Avec : ${r.roommates.join(', ')}`)
                   : (isAr ? 'وحدك في الغرفة' : 'Seul(e) dans la chambre')}
