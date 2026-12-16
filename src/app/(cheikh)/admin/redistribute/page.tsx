@@ -12,7 +12,7 @@ import { getFesTodayDate } from '@/lib/prayer/fes-schedule';
 import { kickPushDispatch } from '@/lib/push/kick';
 
 interface MemberItem { id: string; full_name: string | null; phone_e164: string }
-interface ZikrItem { id: string; name_fr: string; name_ar: string }
+interface ZikrItem { id: string; name_fr: string; name_ar: string | null }
 interface GoalItem { id: string; member_id: string; zikr_id: string; target_date: string | null; initial_target: number; adjusted_delta: number }
 interface EntryItem { member_id: string; zikr_id: string; entry_date: string; source: 'personal' | 'pot'; quantity: number }
 interface RedistItem {
@@ -257,7 +257,7 @@ export default function CheikhRedistributePage() {
     return c.done > 0 ? 'bg-[var(--status-offline-soft)] text-[var(--status-offline)]' : 'bg-[var(--bg-surface)] text-[var(--text-primary)]';
   };
   const chk = 'h-5 w-5 accent-[var(--accent-primary)]';
-  const zname = (id: string) => { const z = zikrs.find((x) => x.id === id); return z ? (isAr ? z.name_ar : z.name_fr) : '—'; };
+  const zname = (id: string) => { const z = zikrs.find((x) => x.id === id); return z ? (isAr ? (z.name_ar || z.name_fr) : z.name_fr) : '—'; };
 
   return (
     <div className="space-y-6">
@@ -273,7 +273,7 @@ export default function CheikhRedistributePage() {
         <div className="sm:w-1/2">
           <label className="block text-sm font-semibold text-[var(--text-secondary)] mb-1.5">{isAr ? 'الذكر' : 'Zikr'}</label>
           <select value={zikrId} onChange={(e) => { setZikrId(e.target.value); setSel(new Set()); setTakeStr(''); }} className="w-full h-12 px-3 rounded-xl border-[1.5px] border-[var(--border-subtle)] bg-[var(--bg-canvas)] text-base">
-            {zikrs.map((z) => <option key={z.id} value={z.id}>{isAr ? z.name_ar : z.name_fr}</option>)}
+            {zikrs.map((z) => <option key={z.id} value={z.id}>{isAr ? (z.name_ar || z.name_fr) : z.name_fr}</option>)}
           </select>
         </div>
         <div className="space-y-2">

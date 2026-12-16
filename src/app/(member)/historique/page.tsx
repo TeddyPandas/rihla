@@ -51,7 +51,7 @@ export default function HistoriquePage() {
                   const z = zikrDefs.find((d) => d.id === zikrId);
                   return (
                     <div key={zikrId} className="px-4 py-3.5 flex items-center justify-between gap-3">
-                      <span className="text-[15px] font-medium">{z ? (isAr ? z.nameAr : z.nameFr) : 'Zikr'}</span>
+                      <span className="text-[15px] font-medium">{z ? (isAr ? (z.nameAr || z.nameFr) : z.nameFr) : 'Zikr'}</span>
                       <b className="tabular-nums">{qty.toLocaleString(locale)}</b>
                     </div>
                   );

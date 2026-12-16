@@ -79,7 +79,7 @@ export default function MemberCommonPotPage() {
         quantity: qty,
         source: 'pot',
       });
-      const zName = isAr ? selectedZikr.nameAr : selectedZikr.nameFr;
+      const zName = isAr ? (selectedZikr.nameAr || selectedZikr.nameFr) : selectedZikr.nameFr;
       announceSaved(saved.clientMutationId, isAr ? `حُفظ: ${qty.toLocaleString('ar-u-nu-latn')} ${zName}` : `${qty.toLocaleString('fr-FR')} ${zName} enregistré`, isAr);
       setQtyInput('');
       setSelectedZikr(null);
@@ -117,7 +117,7 @@ export default function MemberCommonPotPage() {
               <div className="flex items-start justify-between">
                 <div>
                   <h3 className="font-display text-lg font-bold">
-                    {isAr ? zikr.nameAr : zikr.nameFr}
+                    {isAr ? (zikr.nameAr || zikr.nameFr) : zikr.nameFr}
                   </h3>
                   <p className="text-xs text-[var(--text-secondary)]">
                     {isAr ? 'ما أخذته من الاحتياطي:' : 'Ce que vous avez pris dans la Réserve :'}{' '}
@@ -167,7 +167,7 @@ export default function MemberCommonPotPage() {
                 <div key={entry.clientMutationId} className="p-3.5 flex items-center justify-between">
                   <div className={cancelled ? 'opacity-50 line-through' : ''}>
                     <div className="text-sm font-semibold">
-                      {z ? (isAr ? z.nameAr : z.nameFr) : 'Zikr'} —{' '}
+                      {z ? (isAr ? (z.nameAr || z.nameFr) : z.nameFr) : 'Zikr'} —{' '}
                       <span className="tabular-nums font-bold">+{entry.quantity.toLocaleString()}</span>
                     </div>
                     <div className="text-xs text-[var(--text-secondary)] tabular-nums">
@@ -200,7 +200,7 @@ export default function MemberCommonPotPage() {
           <div className="w-full max-w-md rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] p-5 space-y-4">
             <div className="flex items-center justify-between">
               <h3 className="font-display text-lg font-bold text-[var(--status-pot)]">
-                {isAr ? selectedZikr.nameAr : selectedZikr.nameFr} (Réserve)
+                {isAr ? (selectedZikr.nameAr || selectedZikr.nameFr) : selectedZikr.nameFr} (Réserve)
               </h3>
               <button
                 type="button"

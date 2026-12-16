@@ -23,7 +23,7 @@ interface MemberItem {
 interface ZikrItem {
   id: string;
   name_fr: string;
-  name_ar: string;
+  name_ar: string | null;
   scope: 'daily' | 'stay';
   slot_plan: { slot: string; qty: number }[] | null;
 }
@@ -325,7 +325,7 @@ export default function CheikhRealtimeDashboard() {
             <span className="min-w-0 flex-1">
               <span className="font-semibold tabular-nums">{dayLabel(r.date)}</span>
               <span className="text-[var(--text-secondary)]"> · </span>
-              <span className="font-medium">{isAr ? r.zikr.name_ar : r.zikr.name_fr}</span>
+              <span className="font-medium">{isAr ? (r.zikr.name_ar || r.zikr.name_fr) : r.zikr.name_fr}</span>
               <span className="text-[var(--text-secondary)]"> · {(isAr ? SLOT_AR : SLOT_FR)[r.slot ?? 'anytime']}</span>
             </span>
             <span className={`font-bold tabular-nums ${tone === 'late' ? 'text-[var(--status-late)]' : ''}`}>{r.remaining.toLocaleString('fr-FR')}</span>
@@ -408,7 +408,7 @@ export default function CheikhRealtimeDashboard() {
             <option value="ALL">{isAr ? 'جميع الأذكار' : 'Tous les zikr'}</option>
             {zikrs.map((z) => (
               <option key={z.id} value={z.id}>
-                {isAr ? z.name_ar : z.name_fr}
+                {isAr ? (z.name_ar || z.name_fr) : z.name_fr}
               </option>
             ))}
           </select>
@@ -484,7 +484,7 @@ export default function CheikhRealtimeDashboard() {
                 return (
                   <div key={z.id} className="p-3.5 rounded-xl bg-[var(--bg-surface)] space-y-2 tabular-nums">
                     <div className="flex items-center justify-between">
-                      <span className="font-bold text-sm">{isAr ? z.name_ar : z.name_fr}</span>
+                      <span className="font-bold text-sm">{isAr ? (z.name_ar || z.name_fr) : z.name_fr}</span>
                       <span className="text-xs font-bold text-[var(--accent-primary)]">
                         {done.toLocaleString()} / {target.toLocaleString()} ({pct}%)
                       </span>
@@ -616,7 +616,7 @@ export default function CheikhRealtimeDashboard() {
                 <div className={cancelled ? 'opacity-50 line-through' : ''}>
                   <span className="font-semibold">{m?.full_name || m?.phone_e164}</span>
                   <span className="mx-1.5 text-[var(--text-secondary)]">•</span>
-                  <span>{z ? (isAr ? z.name_ar : z.name_fr) : 'Zikr'}</span>
+                  <span>{z ? (isAr ? (z.name_ar || z.name_fr) : z.name_fr) : 'Zikr'}</span>
                   <span className="mx-1.5 font-bold tabular-nums">+{entry.quantity.toLocaleString()}</span>
                   {entry.source === 'pot' && (
                     <span className="px-2 py-0.5 rounded-full text-[11px] bg-[var(--status-pot-soft)] text-[var(--status-pot)] font-bold">

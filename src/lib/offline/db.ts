@@ -16,7 +16,7 @@ export interface LocalProfile {
 export interface LocalZikrDef {
   id: string;
   nameFr: string;
-  nameAr: string;
+  nameAr: string | null;
   arabicText: string | null;
   scope: 'daily' | 'stay';
   defaultSlot: TimeSlot;
