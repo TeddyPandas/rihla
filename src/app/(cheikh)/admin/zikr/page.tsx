@@ -428,7 +428,7 @@ export default function CheikhZikrConfigPage() {
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div><label className={lbl}>Nom en français</label><input type="text" value={nFr} onChange={(e) => setNFr(e.target.value)} className={inp} /></div>
                 <div><label className={lbl}>الاسم بالعربية</label><input type="text" dir="rtl" value={nAr} onChange={(e) => setNAr(e.target.value)} className={inp} /></div>
-                <div className="sm:col-span-2"><label className={lbl}>{isAr ? 'الصيغة الكاملة (اختياري)' : 'Formule complète en arabe (optionnel)'}</label><input type="text" dir="rtl" value={nText} onChange={(e) => setNText(e.target.value)} className={`${inp} text-base`} /></div>
+                <div className="sm:col-span-2"><label className={lbl}>{isAr ? 'الصيغة الكاملة (اختياري)' : 'Formule complète (optionnel)'}</label><input type="text" dir="auto" value={nText} onChange={(e) => setNText(e.target.value)} className={`${inp} text-base`} /></div>
                 <label className="sm:col-span-2 flex items-start gap-3 text-sm">
                   <input type="checkbox" className="h-5 w-5 mt-0.5 accent-[var(--accent-primary)]" checked={nPrivate} onChange={(e) => setNPrivate(e.target.checked)} />
                   <span>{isAr ? 'ذكر خاص: لا يراه إلا من تسنده إليهم' : 'Zikr privé : visible seulement par les personnes à qui vous l’attribuez'}</span>
@@ -634,7 +634,7 @@ export default function CheikhZikrConfigPage() {
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div><label className={lbl}>Nom en français</label><input value={rnFr} onChange={(e) => setRnFr(e.target.value)} className={inp} /></div>
                     <div><label className={lbl}>الاسم بالعربية</label><input dir="rtl" value={rnAr} onChange={(e) => setRnAr(e.target.value)} className={inp} /></div>
-                    <div className="sm:col-span-2"><label className={lbl}>{isAr ? 'الصيغة الكاملة (اختياري)' : 'Formule complète (optionnel)'}</label><input dir="rtl" value={rnText} onChange={(e) => setRnText(e.target.value)} className={inp} /></div>
+                    <div className="sm:col-span-2"><label className={lbl}>{isAr ? 'الصيغة الكاملة (اختياري)' : 'Formule complète (optionnel)'}</label><input dir="auto" value={rnText} onChange={(e) => setRnText(e.target.value)} className={inp} /></div>
                     <label className="sm:col-span-2 flex items-center gap-3 text-sm"><input type="checkbox" className="h-5 w-5 accent-[var(--accent-primary)]" checked={rnPrivate} onChange={(e) => setRnPrivate(e.target.checked)} />{isAr ? 'ذكر خاص' : 'Zikr privé'}</label>
                     <div className="sm:col-span-2 flex gap-2">
                       <button type="button" disabled={!rnFr.trim() || !rnAr.trim()} onClick={() => void saveRename(z)} className={btnPrimary}>{isAr ? 'حفظ' : 'Enregistrer'}</button>
