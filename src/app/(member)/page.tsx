@@ -271,7 +271,7 @@ export default function MemberProgramPage() {
   async function handleSave(qty: number) {
     if (!activeCard || !profile?.ziyaraId || qty <= 0) return;
     const card = activeCard;
-    const zName = isAr ? card.zikr.nameAr : card.zikr.nameFr;
+    const zName = isAr ? (card.zikr.nameAr || card.zikr.nameFr) : card.zikr.nameFr;
     const label = isAr ? `حُفظ: ${qty.toLocaleString('ar-u-nu-latn')} ${zName}` : `${qty.toLocaleString('fr-FR')} ${zName} enregistré`;
     setSubmitting(true);
     setSaveError(null);
@@ -366,7 +366,7 @@ export default function MemberProgramPage() {
                 >
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
-                      <div className="text-base font-semibold">{isAr ? zikr.nameAr : zikr.nameFr}</div>
+                      <div className="text-base font-semibold">{isAr ? (zikr.nameAr || zikr.nameFr) : zikr.nameFr}</div>
                       {zikr.arabicText && (
                         <p lang="ar" dir="rtl" className="font-arabic-script text-xl leading-relaxed text-[var(--accent-gold-text)] mt-0.5">
                           {zikr.arabicText}
@@ -623,7 +623,7 @@ export default function MemberProgramPage() {
                 const done = gs.totalDonePersonal + gs.totalDonePot;
                 return (
                   <div key={c.key} className="p-3.5 flex items-center justify-between gap-3 text-sm tabular-nums">
-                    <span className="font-semibold min-w-0 truncate">{isAr ? c.zikr.nameAr : c.zikr.nameFr}</span>
+                    <span className="font-semibold min-w-0 truncate">{isAr ? (c.zikr.nameAr || c.zikr.nameFr) : c.zikr.nameFr}</span>
                     <span dir="ltr" className="text-[var(--text-secondary)]">{nf(done)} / {nf(gs.totalInitialTarget)}</span>
                   </div>
                 );
@@ -649,7 +649,7 @@ export default function MemberProgramPage() {
                 >
                   <div className={isCancelled ? 'opacity-50 line-through' : ''}>
                     <div className="text-sm font-semibold">
-                      {z ? (isAr ? z.nameAr : z.nameFr) : 'Zikr'} —{' '}
+                      {z ? (isAr ? (z.nameAr || z.nameFr) : z.nameFr) : 'Zikr'} —{' '}
                       <span className="tabular-nums font-bold">
                         +{entry.quantity.toLocaleString()}
                       </span>

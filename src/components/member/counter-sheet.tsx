@@ -61,7 +61,7 @@ export function CounterSheet({ zikr, target, done, arSize, submitting, onClose, 
       <div
         role="dialog"
         aria-modal="true"
-        aria-label={isAr ? zikr.nameAr : zikr.nameFr}
+        aria-label={isAr ? (zikr.nameAr || zikr.nameFr) : zikr.nameFr}
         className="sheet-up relative w-full max-w-lg max-h-[94dvh] overflow-y-auto rounded-t-[28px] bg-[var(--bg-canvas)] border-t border-[var(--border-subtle)] px-5 pt-3 pb-6 safe-bottom space-y-4"
       >
         <span className="block mx-auto h-1.5 w-10 rounded-full bg-[var(--border-strong)]" />
@@ -76,7 +76,7 @@ export function CounterSheet({ zikr, target, done, arSize, submitting, onClose, 
             <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round"><path d="M6 6l12 12M18 6L6 18" /></svg>
           </button>
           <div className="min-w-0">
-            <div className="text-[17px] font-semibold truncate">{isAr ? zikr.nameAr : zikr.nameFr}</div>
+            <div className="text-[17px] font-semibold truncate">{isAr ? (zikr.nameAr || zikr.nameFr) : zikr.nameFr}</div>
             <div className="text-[13px] text-[var(--text-secondary)] tabular-nums">
               {isAr ? `حصتي ${nf(target)}` : `Ma part : ${nf(target)}`}
             </div>

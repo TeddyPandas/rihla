@@ -11,7 +11,7 @@ import { QuranStats } from '@/components/admin/quran-stats';
 import Link from 'next/link';
 import { getFesTodayDate } from '@/lib/prayer/fes-schedule';
 
-interface ZikrDef { id: string; name_fr: string; name_ar: string }
+interface ZikrDef { id: string; name_fr: string; name_ar: string | null }
 interface MemberRow { id: string; full_name: string | null; phone_e164: string }
 interface GoalRow { member_id: string; zikr_id: string; target_date: string | null; initial_target: number; adjusted_delta: number }
 interface EntryRow { zikr_id: string; entry_date: string; source: 'personal' | 'pot'; quantity: number; member_id: string }
@@ -144,7 +144,7 @@ export default function CheikhAnalyticsPage() {
         </div>
         {view === 'zikr' && <select value={zikrFilter} onChange={(e) => setZikrFilter(e.target.value)} className="h-11 px-3 rounded-xl border-[1.5px] border-[var(--border-subtle)] bg-[var(--bg-elevated)] text-sm font-medium">
           <option value="ALL">{isAr ? 'كل الأذكار' : 'Tous les zikr'}</option>
-          {zikrs.map((z) => <option key={z.id} value={z.id}>{isAr ? z.name_ar : z.name_fr}</option>)}
+          {zikrs.map((z) => <option key={z.id} value={z.id}>{isAr ? (z.name_ar || z.name_fr) : z.name_fr}</option>)}
         </select>}
       </div>
       {view === 'coran' ? <QuranStats ziyara={zy} members={members} days={days} isAr={isAr} /> : <>
@@ -181,7 +181,7 @@ export default function CheikhAnalyticsPage() {
       <section className="grid lg:grid-cols-2 gap-5">
         <div className={card}>
           <h3 className="text-lg font-semibold">{isAr ? 'حسب الذكر' : 'Par zikr'}</h3>
-          <HBars rows={m.perZikr.map(({ z, t, d }) => ({ label: isAr ? z.name_ar : z.name_fr, value: d, max: t, right: `${nf(d)} / ${nf(t)}`, color: d >= t && t > 0 ? C.ok : C.pri }))} />
+          <HBars rows={m.perZikr.map(({ z, t, d }) => ({ label: isAr ? (z.name_ar || z.name_fr) : z.name_fr, value: d, max: t, right: `${nf(d)} / ${nf(t)}`, color: d >= t && t > 0 ? C.ok : C.pri }))} />
         </div>
         <div className={card}>
           <h3 className="text-lg font-semibold">{isAr ? 'ترتيب الأعضاء' : 'Classement des membres'}</h3>

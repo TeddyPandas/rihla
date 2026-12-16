@@ -20,7 +20,7 @@ import { kickPushDispatch } from '@/lib/push/kick';
 import { fetchAll } from '@/lib/supabase/fetch-all';
 
 interface ZikrDefRow {
-  id: string; ziyara_id: string; name_fr: string; name_ar: string; arabic_text: string | null;
+  id: string; ziyara_id: string; name_fr: string; name_ar: string | null; arabic_text: string | null;
   scope: 'daily' | 'stay'; default_slot: TimeSlot; sort_order: number;
   distribution_mode: 'split' | 'per_person' | null; slot_plan: SlotPlan | null; carry_over: boolean | null;
   total_target: number | null; is_private: boolean | null;
@@ -61,7 +61,7 @@ export default function CheikhZikrConfigPage() {
   const { lang, t } = useAppShell();
   const isAr = lang === 'ar';
   const nf = (n: number) => n.toLocaleString(isAr ? 'ar-u-nu-latn' : 'fr-FR');
-  const zName = (z?: ZikrDefRow | null) => (z ? (isAr ? z.name_ar : z.name_fr) : '');
+  const zName = (z?: ZikrDefRow | null) => (z ? (isAr ? (z.name_ar || z.name_fr) : z.name_fr) : '');
 
   const [ziyara, setZiyara] = useState<{ id: string; start_date: string; end_date: string } | null>(null);
   const [zikrs, setZikrs] = useState<ZikrDefRow[]>([]);
@@ -153,12 +153,12 @@ export default function CheikhZikrConfigPage() {
 
   // ——— Renommer (nom, formule, privé) : le reste des réglages est conservé ———
   function startRename(z: ZikrDefRow) {
-    setRenameId(z.id); setRnFr(z.name_fr); setRnAr(z.name_ar); setRnText(z.arabic_text ?? ''); setRnPrivate(z.is_private ?? false);
+    setRenameId(z.id); setRnFr(z.name_fr); setRnAr(z.name_ar ?? ''); setRnText(z.arabic_text ?? ''); setRnPrivate(z.is_private ?? false);
   }
   async function saveRename(z: ZikrDefRow) {
     const supabase = createClient();
     const { error } = await supabase.rpc('update_zikr', {
-      p_zikr_id: z.id, p_name_fr: rnFr.trim(), p_name_ar: rnAr.trim(), p_arabic_text: rnText.trim() || null,
+      p_zikr_id: z.id, p_name_fr: rnFr.trim(), p_name_ar: rnAr.trim() || null, p_arabic_text: rnText.trim() || null,
       p_default_slot: z.default_slot, p_slot_plan: z.slot_plan?.length ? z.slot_plan : null, p_carry_over: z.carry_over,
     });
     if (error) return setMsg({ ok: false, text: error.message });
@@ -297,10 +297,10 @@ export default function CheikhZikrConfigPage() {
   function closeWizard() { setWiz(0); }
 
   async function createZikr() {
-    if (!ziyara || !nFr.trim() || !nAr.trim()) return;
+    if (!ziyara || !nFr.trim()) return;
     setBusy(true);
     const { data, error } = await createClient().from('zikr_definitions').insert({
-      ziyara_id: ziyara.id, name_fr: nFr.trim(), name_ar: nAr.trim(), arabic_text: nText.trim() || null,
+      ziyara_id: ziyara.id, name_fr: nFr.trim(), name_ar: nAr.trim() || null, arabic_text: nText.trim() || null,
       scope: 'daily', default_slot: 'anytime', sort_order: zikrs.length + 1, slot_plan: null, carry_over: true, is_private: nPrivate,
     }).select('id').single();
     setBusy(false);
@@ -435,7 +435,7 @@ export default function CheikhZikrConfigPage() {
                 </label>
               </div>
               <div className="flex flex-wrap gap-3">
-                <button type="button" disabled={busy || !nFr.trim() || !nAr.trim()} onClick={() => void createZikr()} className={btnPrimary}>{isAr ? 'إنشاء ومتابعة' : 'Créer et continuer'}</button>
+                <button type="button" disabled={busy || !nFr.trim()} onClick={() => void createZikr()} className={btnPrimary}>{isAr ? 'إنشاء ومتابعة' : 'Créer et continuer'}</button>
                 <button type="button" onClick={() => setWiz(2)} className={`${btn} h-12`}>{isAr ? 'تجاوز: ذكر موجود' : 'Passer : zikr existant'}</button>
               </div>
             </div>
@@ -637,7 +637,7 @@ export default function CheikhZikrConfigPage() {
                     <div className="sm:col-span-2"><label className={lbl}>{isAr ? 'الصيغة الكاملة (اختياري)' : 'Formule complète (optionnel)'}</label><input dir="auto" value={rnText} onChange={(e) => setRnText(e.target.value)} className={inp} /></div>
                     <label className="sm:col-span-2 flex items-center gap-3 text-sm"><input type="checkbox" className="h-5 w-5 accent-[var(--accent-primary)]" checked={rnPrivate} onChange={(e) => setRnPrivate(e.target.checked)} />{isAr ? 'ذكر خاص' : 'Zikr privé'}</label>
                     <div className="sm:col-span-2 flex gap-2">
-                      <button type="button" disabled={!rnFr.trim() || !rnAr.trim()} onClick={() => void saveRename(z)} className={btnPrimary}>{isAr ? 'حفظ' : 'Enregistrer'}</button>
+                      <button type="button" disabled={!rnFr.trim()} onClick={() => void saveRename(z)} className={btnPrimary}>{isAr ? 'حفظ' : 'Enregistrer'}</button>
                       <button type="button" onClick={() => setRenameId(null)} className={`${btn} h-12`}>{isAr ? 'إلغاء' : 'Annuler'}</button>
                     </div>
                   </div>
