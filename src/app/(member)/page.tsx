@@ -435,6 +435,49 @@ export default function MemberProgramPage() {
   // Cible du guide : la première carte encore à faire.
   const tourKey = (orderedSlots.flatMap((g) => g.items).find((c) => c.remaining > 0) ?? orderedSlots[0]?.items[0])?.key;
 
+  // Créneaux dépliés/repliés : par défaut, seul le créneau en cours, « libre dans la journée »
+  // et les créneaux en retard (avec quelque chose à faire) sont dépliés. Le reste est replié.
+  // Une fois affichés, l'utilisateur peut plier/déplier librement sans que ça se réinitialise.
+  const [openSlots, setOpenSlots] = useState<Set<TimeSlot>>(new Set());
+  const lastInitDateRef = React.useRef<string | null>(null);
+  useEffect(() => {
+    if (groupedBySlot.length === 0) return;
+    if (lastInitDateRef.current === selectedDate) return;
+    lastInitDateRef.current = selectedDate;
+    const initial = new Set<TimeSlot>();
+    for (const { slot, items } of groupedBySlot) {
+      const phase = slotPhase(slot);
+      const hasPending = items.some((c) => c.remaining > 0);
+      if (phase === 'now' || phase === 'free' || (phase === 'late' && hasPending)) initial.add(slot);
+    }
+    setOpenSlots(initial);
+  }, [selectedDate, groupedBySlot, slotPhase]);
+
+  // Si un créneau passe « en retard » pendant que la page reste ouverte (la prière suivante
+  // commence), on le déplie en plus — sans jamais replier ce que la personne a déjà plié/déplié.
+  const prevNowSlotRef = React.useRef(nowSlot);
+  useEffect(() => {
+    if (prevNowSlotRef.current === nowSlot) return;
+    prevNowSlotRef.current = nowSlot;
+    setOpenSlots((prev) => {
+      const next = new Set(prev);
+      for (const { slot, items } of groupedBySlot) {
+        const phase = slotPhase(slot);
+        const hasPending = items.some((c) => c.remaining > 0);
+        if (phase === 'now' || (phase === 'late' && hasPending)) next.add(slot);
+      }
+      return next;
+    });
+  }, [nowSlot, groupedBySlot, slotPhase]);
+
+  const toggleSlotOpen = useCallback((slot: TimeSlot) => {
+    setOpenSlots((prev) => {
+      const next = new Set(prev);
+      if (next.has(slot)) next.delete(slot); else next.add(slot);
+      return next;
+    });
+  }, []);
+
   // Tant que le profil n'est pas lu, rien n'est affiché avec des dates ou un voyage par défaut.
   if (profile === undefined) {
     return <div role="status" className="py-16 text-center text-base text-[var(--text-secondary)]">{isAr ? 'جارٍ التحميل…' : 'Chargement…'}</div>;
@@ -583,24 +626,38 @@ export default function MemberProgramPage() {
           const pending = items.filter((c) => c.remaining > 0);
           const done = items.filter((c) => c.remaining === 0);
           const isNow = slot === nowSlot;
+          const isOpen = openSlots.has(slot);
           return (
             <section key={slot} className="space-y-3">
-              <h2 className="text-sm font-semibold text-[var(--text-secondary)] px-1 flex items-center gap-2">
+              <button
+                type="button"
+                onClick={() => toggleSlotOpen(slot)}
+                aria-expanded={isOpen}
+                className="w-full text-sm font-semibold text-[var(--text-secondary)] px-1 py-1 flex items-center gap-2"
+              >
                 {isNow && <span className="px-2 py-0.5 rounded-full bg-[var(--accent-primary)] text-[var(--text-on-accent)] text-xs">{isAr ? 'الآن' : 'Maintenant'}</span>}
                 {!isNow && pending.length > 0 && slotPhase(slot) === 'late' && <span className="px-2 py-0.5 rounded-full bg-[var(--status-late-soft)] text-[var(--status-late)] text-xs">{isAr ? 'متأخر' : 'En retard'}</span>}
                 {!isNow && pending.length > 0 && slotPhase(slot) === 'later' && selectedDate === fesToday && <span className="px-2 py-0.5 rounded-full bg-[var(--bg-surface)] text-xs">{isAr ? 'لاحقًا' : 'Plus tard'}</span>}
-                {t.slots[slot]}
-              </h2>
-              {pending.map((card) => renderCard(card))}
-              {done.length > 0 && (
-                <details className="group rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
-                  <summary className="list-none cursor-pointer min-h-12 px-4 flex items-center gap-2 text-sm font-semibold text-[var(--status-ok)] [&::-webkit-details-marker]:hidden">
-                    <Check size={18} aria-hidden="true" />
-                    <span className="flex-1">{isAr ? `${done.length} مكتمل` : `${done.length} terminé${done.length > 1 ? 's' : ''}${pending.length === 0 ? ' · tout est fait' : ''}`}</span>
-                    <span aria-hidden="true" className="text-[var(--text-secondary)] transition-transform group-open:rotate-90">›</span>
-                  </summary>
-                  <div className="p-2 pt-0 space-y-2">{done.map((card) => renderCard(card))}</div>
-                </details>
+                <span className="flex-1 text-left">{t.slots[slot]}</span>
+                <span className="text-xs font-normal text-[var(--text-secondary)]">
+                  {isAr ? (isOpen ? 'اضغط للطي' : 'اضغط للعرض') : (isOpen ? 'Appuyer pour plier' : 'Appuyer pour déplier')}
+                </span>
+                <svg aria-hidden="true" width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" className={`shrink-0 transition-transform ${isOpen ? 'rotate-180' : ''}`}><path d="M6 9l6 6 6-6" /></svg>
+              </button>
+              {isOpen && (
+                <>
+                  {pending.map((card) => renderCard(card))}
+                  {done.length > 0 && (
+                    <details className="group rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)]">
+                      <summary className="list-none cursor-pointer min-h-12 px-4 flex items-center gap-2 text-sm font-semibold text-[var(--status-ok)] [&::-webkit-details-marker]:hidden">
+                        <Check size={18} aria-hidden="true" />
+                        <span className="flex-1">{isAr ? `${done.length} مكتمل` : `${done.length} terminé${done.length > 1 ? 's' : ''}${pending.length === 0 ? ' · tout est fait' : ''}`}</span>
+                        <span aria-hidden="true" className="text-[var(--text-secondary)] transition-transform group-open:rotate-90">›</span>
+                      </summary>
+                      <div className="p-2 pt-0 space-y-2">{done.map((card) => renderCard(card))}</div>
+                    </details>
+                  )}
+                </>
               )}
             </section>
           );
