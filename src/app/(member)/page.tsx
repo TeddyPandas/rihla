@@ -609,30 +609,6 @@ export default function MemberProgramPage() {
 
       <MapCard ziyaraId={profile?.ziyaraId} isAr={isAr} />
 
-      {(() => {
-        const groupOnly = baseCards.filter((c) => c.effectiveTarget === 0 && c.groupSummary && c.groupSummary.totalInitialTarget > 0);
-        if (groupOnly.length === 0) return null;
-        return (
-          <section className="space-y-2 pt-2">
-            <h2 className="text-sm font-semibold text-[var(--text-secondary)] px-1">
-              {isAr ? 'أذكار المجموعة بلا حصة لك اليوم' : 'Suivi du groupe (sans part pour vous ce jour)'}
-            </h2>
-            <div className="rounded-2xl border border-[var(--border-subtle)] bg-[var(--bg-elevated)] divide-y divide-[var(--border-subtle)]">
-              {groupOnly.map((c) => {
-                const gs = c.groupSummary!;
-                const done = gs.totalDonePersonal + gs.totalDonePot;
-                return (
-                  <div key={c.key} className="p-3.5 flex items-center justify-between gap-3 text-sm tabular-nums">
-                    <span className="font-semibold min-w-0 truncate">{isAr ? (c.zikr.nameAr || c.zikr.nameFr) : c.zikr.nameFr}</span>
-                    <span dir="ltr" className="text-[var(--text-secondary)]">{nf(done)} / {nf(gs.totalInitialTarget)}</span>
-                  </div>
-                );
-              })}
-            </div>
-          </section>
-        );
-      })()}
-
       {todayEntries.length > 0 && (
         <section className="space-y-2 pt-2">
           <h2 className="text-sm font-semibold text-[var(--text-secondary)] px-1">
