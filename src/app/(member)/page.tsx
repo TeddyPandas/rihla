@@ -368,7 +368,7 @@ export default function MemberProgramPage() {
                     <div className="min-w-0">
                       <div className="text-base font-semibold">{isAr ? (zikr.nameAr || zikr.nameFr) : zikr.nameFr}</div>
                       {zikr.arabicText && (
-                        <p lang="ar" dir="rtl" className="font-arabic-script text-xl leading-relaxed text-[var(--accent-gold-text)] mt-0.5">
+                        <p lang="ar" dir="rtl" className="font-arabic-script text-xl leading-relaxed text-[var(--accent-gold-text)] mt-0.5 whitespace-pre-line">
                           {zikr.arabicText}
                         </p>
                       )}

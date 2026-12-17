@@ -87,7 +87,7 @@ export function CounterSheet({ zikr, target, done, arSize, submitting, onClose, 
           <p
             lang="ar"
             dir="rtl"
-            className="font-arabic-script text-center text-[var(--accent-gold-text)]"
+            className="font-arabic-script text-center text-[var(--accent-gold-text)] whitespace-pre-line"
             style={{ fontSize: Math.round(40 * scale), lineHeight: 1.7 }}
           >
             {zikr.arabicText}
