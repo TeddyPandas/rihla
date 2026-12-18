@@ -122,16 +122,28 @@ export function clearNamesBadge() {
   if (lastSeen) lastSeen = { ...lastSeen, names: 0 };
 }
 
-/** À appeler quand le membre ouvre l'onglet « Programme » de la page Informations. */
-export function clearProgrammeBadge() {
+/**
+ * À appeler quand le membre ouvre l'onglet « Programme » de la page Informations.
+ * Renvoie la date de la visite précédente (avant remise à zéro), en millisecondes,
+ * pour que la page puisse marquer « Nouveau » les fiches modifiées depuis cette date-là.
+ */
+export function clearProgrammeBadge(): number {
+  const previous = readTs(K_PROGRAMME, Date.now());
   writeTs(K_PROGRAMME, Date.now());
   setCounts({ programme: 0 });
   if (lastSeen) lastSeen = { ...lastSeen, programme: 0 };
+  return previous;
 }
 
-/** À appeler quand le membre ouvre l'onglet « Invocations » de la page Informations. */
-export function clearInvocationsBadge() {
+/**
+ * À appeler quand le membre ouvre l'onglet « Invocations » de la page Informations.
+ * Renvoie la date de la visite précédente (avant remise à zéro), en millisecondes,
+ * pour que la page puisse marquer « Nouveau » les fiches modifiées depuis cette date-là.
+ */
+export function clearInvocationsBadge(): number {
+  const previous = readTs(K_INVOCATIONS, Date.now());
   writeTs(K_INVOCATIONS, Date.now());
   setCounts({ invocations: 0 });
   if (lastSeen) lastSeen = { ...lastSeen, invocations: 0 };
+  return previous;
 }
