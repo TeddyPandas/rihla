@@ -7,6 +7,7 @@ import { offlineDb } from '@/lib/offline/db';
 import { useAppShell } from '@/components/providers/app-shell-provider';
 import { InfoBody } from '@/components/info/info-body';
 import { getFesTodayDate } from '@/lib/prayer/fes-schedule';
+import { clearProgrammeBadge, clearInvocationsBadge } from '@/lib/badges/use-badges';
 
 interface InfoRow {
   id: string; category: 'programme' | 'infos' | 'invocations'; title_fr: string; title_ar: string | null;
@@ -31,6 +32,12 @@ export default function InformationsPage() {
   const [tab, setTab] = useState<'programme' | 'infos' | 'invocations'>('invocations');
   const [open, setOpen] = useState<Set<string>>(new Set());
   const today = getFesTodayDate();
+
+  // La pastille « nouveau » de chaque onglet se vide uniquement en ouvrant cet onglet précis.
+  useEffect(() => {
+    if (tab === 'programme') clearProgrammeBadge();
+    if (tab === 'invocations') clearInvocationsBadge();
+  }, [tab]);
 
   useEffect(() => {
     if (!zid) return;

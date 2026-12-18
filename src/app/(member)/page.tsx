@@ -60,7 +60,8 @@ export default function MemberProgramPage() {
 
   // undefined = encore en lecture ; null = aucun profil sur le téléphone.
   const profile = useLiveQuery(async () => (await offlineDb.profile.toCollection().first()) ?? null, []);
-  const { notifs: notifBadge } = useBadgeCounts();
+  const { notifs: notifBadge, programme: programmeBadge, invocations: invocationsBadge } = useBadgeCounts();
+  const infosBadge = programmeBadge + invocationsBadge;
   const zikrDefs = useLiveQuery(() => offlineDb.zikrDefs.orderBy('sortOrder').toArray(), []) ?? [];
   const goals = useLiveQuery(() => offlineDb.goals.toArray(), []) ?? [];
   const received = useLiveQuery(() => offlineDb.received.toArray(), []) ?? [];
@@ -523,8 +524,13 @@ export default function MemberProgramPage() {
         <Link
           data-tour="infos"
           href="/informations"
-          className="rounded-[20px] border-2 border-[var(--accent-gold)] bg-[var(--bg-elevated)] p-4 flex flex-col justify-between gap-2 min-h-[116px]"
+          className="relative rounded-[20px] border-2 border-[var(--accent-gold)] bg-[var(--bg-elevated)] p-4 flex flex-col justify-between gap-2 min-h-[116px]"
         >
+          {infosBadge > 0 && (
+            <span className="absolute top-2.5 end-2.5 min-w-5 h-5 px-1 rounded-full bg-[var(--status-late)] text-white text-[11px] font-bold flex items-center justify-center tabular-nums">
+              {infosBadge}
+            </span>
+          )}
           <span className="text-sm font-semibold text-[var(--accent-gold-text)]">
             {isAr ? 'معلومات' : 'Informations'}
           </span>
@@ -533,7 +539,7 @@ export default function MemberProgramPage() {
               <circle cx="12" cy="12" r="9" /><path d="M12 11v6" /><circle cx="12" cy="7.6" r=".6" fill="currentColor" />
             </svg>
             <span className="text-[15px] font-bold leading-tight">
-              {isAr ? 'البرنامج، الفنادق، غرفتي' : 'Programme, hôtels, ma chambre'}
+              {isAr ? 'أدعية، البرنامج، الإقامة' : 'Invocations, programme, hébergement'}
             </span>
           </span>
           <span className="text-xs text-[var(--text-secondary)]">{isAr ? 'المس للفتح' : 'Touchez pour ouvrir'}</span>
