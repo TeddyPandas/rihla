@@ -7,7 +7,7 @@ import { offlineDb } from '@/lib/offline/db';
 import { useAppShell } from '@/components/providers/app-shell-provider';
 import { InfoBody } from '@/components/info/info-body';
 import { getFesTodayDate } from '@/lib/prayer/fes-schedule';
-import { clearProgrammeBadge, clearInvocationsBadge } from '@/lib/badges/use-badges';
+import { clearProgrammeBadge, clearInvocationsBadge, useBadgeCounts } from '@/lib/badges/use-badges';
 
 interface InfoRow {
   id: string; category: 'programme' | 'infos' | 'invocations'; title_fr: string; title_ar: string | null;
@@ -35,11 +35,20 @@ export default function InformationsPage() {
   const [seenAt, setSeenAt] = useState<{ programme: number; invocations: number }>({ programme: 0, invocations: 0 });
   const today = getFesTodayDate();
 
+  // Pastille sur les boutons d'onglets eux-mêmes : capturée une seule fois à l'arrivée sur la page
+  // (avant que l'onglet par défaut ne vide son propre compteur), pour indiquer lequel des deux onglets
+  // contient la nouveauté sans avoir à y entrer pour le découvrir.
+  const badgeCounts = useBadgeCounts();
+  const [tabDots, setTabDots] = useState<{ programme: boolean; invocations: boolean }>(() => ({
+    programme: badgeCounts.programme > 0,
+    invocations: badgeCounts.invocations > 0,
+  }));
+
   // La pastille « nouveau » de chaque onglet se vide uniquement en ouvrant cet onglet précis ;
   // on garde la date d'avant pour savoir quelles fiches étiqueter « Nouveau » sur cette visite.
   useEffect(() => {
-    if (tab === 'programme') setSeenAt((s) => ({ ...s, programme: clearProgrammeBadge() }));
-    if (tab === 'invocations') setSeenAt((s) => ({ ...s, invocations: clearInvocationsBadge() }));
+    if (tab === 'programme') { setSeenAt((s) => ({ ...s, programme: clearProgrammeBadge() })); setTabDots((d) => ({ ...d, programme: false })); }
+    if (tab === 'invocations') { setSeenAt((s) => ({ ...s, invocations: clearInvocationsBadge() })); setTabDots((d) => ({ ...d, invocations: false })); }
   }, [tab]);
 
   useEffect(() => {
@@ -93,13 +102,14 @@ export default function InformationsPage() {
   }, [tab, list, today]);
 
   const toggle = (id: string) => setOpen((p) => { const n = new Set(p); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const tabBtn = (active: boolean) => `flex-1 min-w-0 h-12 px-1 leading-tight rounded-xl text-sm font-semibold border-[1.5px] ${active ? 'bg-[var(--accent-primary)] text-[var(--text-on-accent)] border-[var(--accent-primary)]' : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)]'}`;
+  const tabBtn = (active: boolean) => `relative flex-1 min-w-0 h-12 px-1 leading-tight rounded-xl text-sm font-semibold border-[1.5px] ${active ? 'bg-[var(--accent-primary)] text-[var(--text-on-accent)] border-[var(--accent-primary)]' : 'bg-[var(--bg-elevated)] border-[var(--border-subtle)]'}`;
+  const tabDot = <span className="absolute top-1.5 end-2 w-2.5 h-2.5 rounded-full bg-[var(--status-late)]" />;
 
   return (
     <div className="space-y-4 pb-8">
       <div className="flex gap-2">
-        <button type="button" onClick={() => setTab('invocations')} className={tabBtn(tab === 'invocations')}>{isAr ? 'أدعية' : 'Invocations'}</button>
-        <button type="button" onClick={() => setTab('programme')} className={tabBtn(tab === 'programme')}>{isAr ? 'البرنامج' : 'Programme'}</button>
+        <button type="button" onClick={() => setTab('invocations')} className={tabBtn(tab === 'invocations')}>{isAr ? 'أدعية' : 'Invocations'}{tabDots.invocations && tabDot}</button>
+        <button type="button" onClick={() => setTab('programme')} className={tabBtn(tab === 'programme')}>{isAr ? 'البرنامج' : 'Programme'}{tabDots.programme && tabDot}</button>
         <button type="button" onClick={() => setTab('infos')} className={tabBtn(tab === 'infos')}>{isAr ? 'معلومات عملية' : 'Infos pratiques'}</button>
       </div>
 
